@@ -65,6 +65,19 @@ Do not mark items done from planned work. No credentials, plaintext judge challe
 - Reproduced locally with the new `pnpm verify:trace` (rebuilds only the traced files and loads both browser packages through the build aliases). The Phase 0 bundle-size check had not tested loadability.
 - Fix (one bounded attempt, docs/14): trace the whole `playwright-core` package for `/api/spike/browser`; `verify:trace` added to CI. Any later browser route needs the same entries.
 - Local after fix: lint, typecheck, unit 76/76, integration 13/13, build, trace check pass, browser 3/3, E2E 5/5, tree scan clean; traced size 81.5 MB (Windows build). **Not yet verified on Vercel** at commit time. Commit and push approved 2026-11-27.
+- After push of `1343391`: `secret-scan` run 46014726711 and `ci` run 46014726629 succeeded (build, trace check and E2E steps passed on Linux); Vercel reported both deployments completed; target health 200; unauthenticated POST to the web browser route returned 404, so the route module now loads on Vercel. **Chromium launch on Vercel still unverified.**
+
+## Hosted Chromium, attempt 2 (2026-11-27): launches, then FAILS
+- Owner-supplied Vercel log: Node 26.13.1, instanceRun 1, launchMs 2624, totalMs 4635, code TARGET_BLOCKED, stage `fresh-context`, errorName Error. Reaching that stage means launch, five submissions and the editor-block probe succeeded. The success report itself (Chromium version, displayed values) was not produced. Only one run reported.
+- Local experiment (Windows, Playwright Chromium 153): with `--single-process --no-zygote` (the flags in @sparticuz/chromium args include both) a second context failed when the first was kept open ("Target page, context or browser has been closed") and hung when the first was closed first. Default flags and `--no-zygote` alone worked. Likely cause; not proven on Vercel. `TARGET_BLOCKED` is a misleading code for a closed browser.
+- Owner approved one further fix (an exception to the single bounded attempt in docs/14). If it fails on Vercel, stop and take the next decision, including the API-only fallback, to the owner.
+
+### Fix 2 (commit and push approved; not verified on Vercel at commit time)
+- Test first: the unchanged code with serverless process flags failed locally exactly as on Vercel (`TARGET_BLOCKED`, stage `fresh-context`, `Error`).
+- **Correction: every earlier `editorBlocked: true` result (local, E2E, CI, and passing that stage on Vercel) was invalid evidence.** The popup handler also closed the probe page, so the navigation was rejected even with no blocking rule (confirmed by experiment). Policy unit tests and the redirect-denial browser test were not affected.
+- Changes: separate browser for the fresh session (`relaunchMs` reported); popup handler limited to page-opened popups; editor probe reuses the page and passes only on `ERR_BLOCKED_BY_CLIENT`; new `BROWSER_CLOSED` code.
+- New browser tests: full spike with default and serverless process flags, asserting the editor request never reaches the server; closed-browser classification.
+- Local: lint, typecheck, unit 76/76, integration 13/13, build, trace check, browser 6/6, E2E 5/5, tree scan clean. Local Windows Chromium only approximates the serverless binary.
 
 ## Release blockers (must all hold; none is satisfied)
 1. **Remove the diagnostic routes** `apps/web/app/api/spike/`, their gate (`parseSpikeEnv`, `spike-auth.ts`, `SPIKE_TOKEN`) and the tests that depend on them. Delete `SPIKE_TOKEN` from Vercel. Until then they stay disabled by default. Decide the fate of the target `/spike` page when Phase 1 replaces it.

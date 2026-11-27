@@ -9,7 +9,13 @@ import { isAllowedRequest, SPIKE_PAGE_PATH } from './policy';
 const AMOUNTS = [10, 25, 25, 1, 500] as const;
 const STEP_TIMEOUT_MS = 10_000;
 
-export type SpikeFailure = 'LAUNCH_FAILED' | 'TARGET_BLOCKED' | 'TARGET_TIMEOUT' | 'TARGET_UNSUPPORTED' | 'CANCELLED';
+export type SpikeFailure =
+  | 'LAUNCH_FAILED'
+  | 'BROWSER_CLOSED'
+  | 'TARGET_BLOCKED'
+  | 'TARGET_TIMEOUT'
+  | 'TARGET_UNSUPPORTED'
+  | 'CANCELLED';
 
 export interface SpikeSubmission {
   amountDollars: number;
@@ -39,6 +45,8 @@ export type SpikeReport = SpikeRuntime &
       ok: true;
       browserVersion: string;
       launchMs: number;
+      /** Launch time of the second browser, used for the fresh session. */
+      relaunchMs: number;
       totalMs: number;
       submissions: SpikeSubmission[];
       editorBlocked: boolean;
@@ -78,14 +86,13 @@ async function guardedContext(browser: Browser, origin: string): Promise<Browser
     }
   });
   await context.routeWebSocket(/.*/, (socket) => socket.close());
-  context.on('page', (page) => {
-    if (context.pages().length > 1) void page.close().catch(() => undefined);
-  });
   return context;
 }
 
 async function openSpikePage(context: BrowserContext, origin: string): Promise<Page> {
   const page = await context.newPage();
+  // Only windows the page itself opens; must not close pages that this code creates.
+  page.on('popup', (popup) => void popup.close().catch(() => undefined));
   const response = await page.goto(`${origin}${SPIKE_PAGE_PATH}`, { waitUntil: 'load' });
   if (!response?.ok()) throw new Error('spike page unavailable');
   return page;
@@ -140,25 +147,35 @@ export async function runBrowserSpike(targetOrigin: string, signal: AbortSignal)
     }
 
     stage = 'block-editor';
-    const probe = await context.newPage();
-    const editorBlocked = await probe.goto(`${targetOrigin}/editor`).then(
+    // Only the policy's own abort counts; any other navigation failure is not proof of blocking.
+    const editorBlocked = await page.goto(`${targetOrigin}/editor`).then(
       () => false,
-      () => true,
+      (error: unknown) => error instanceof Error && error.message.includes('ERR_BLOCKED_BY_CLIENT'),
     );
-    await context.close();
+    const browserVersion = browser.version();
+
+    // A separate browser per fresh session: with the serverless single-process flag, a second
+    // context in the same browser failed.
+    stage = 'relaunch';
+    await browser.close();
+    signal.throwIfAborted();
+    const relaunchStartedAt = Date.now();
+    browser = await launchBrowser();
+    signal.throwIfAborted();
+    const relaunchMs = Date.now() - relaunchStartedAt;
 
     stage = 'fresh-context';
     const fresh = await guardedContext(browser, targetOrigin);
     const freshPage = await openSpikePage(fresh, targetOrigin);
     const freshContextClean = (await freshPage.locator('output[data-result-sequence="0"]').count()) === 1;
-    await fresh.close();
 
     if (!editorBlocked || !freshContextClean) return failed('TARGET_UNSUPPORTED');
     return {
       ...runtime,
       ok: true,
-      browserVersion: browser.version(),
+      browserVersion,
       launchMs,
+      relaunchMs,
       totalMs: Date.now() - startedAt,
       submissions,
       editorBlocked,
@@ -166,7 +183,8 @@ export async function runBrowserSpike(targetOrigin: string, signal: AbortSignal)
     };
   } catch (error) {
     if (signal.aborted) return failed('CANCELLED', error);
-    if (stage === 'launch') return failed('LAUNCH_FAILED', error);
+    if (stage === 'launch' || stage === 'relaunch') return failed('LAUNCH_FAILED', error);
+    if (browser && !browser.isConnected()) return failed('BROWSER_CLOSED', error);
     return failed(errorName(error) === 'TimeoutError' ? 'TARGET_TIMEOUT' : 'TARGET_BLOCKED', error);
   } finally {
     signal.removeEventListener('abort', closeOnAbort);

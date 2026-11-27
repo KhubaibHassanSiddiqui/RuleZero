@@ -90,7 +90,7 @@ $auth = @{ authorization = "Bearer " + [System.Net.NetworkCredential]::new('', $
 Remove-Variable secure
 ```
 
-Browser: expect `ok: true`, `serverless: true`, five submissions (including the repeated 25), `editorBlocked` and `freshContextClean`. Run it once cold and again warm; record version and latencies.
+Browser: expect `ok: true`, `serverless: true`, five submissions (including the repeated 25), `editorBlocked`, `freshContextClean` and a numeric `relaunchMs` (second browser for the fresh session). Run it once cold and again warm; record version and latencies.
 
 ```powershell
 try {
