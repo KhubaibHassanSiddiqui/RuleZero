@@ -4,13 +4,48 @@ Do not mark items done from planned work. No credentials, plaintext judge challe
 | Phase | Status | Commit | Checks/evidence | Blockers |
 |---|---|---|---|---|
 | 0 | **Complete; G0 PASSED 2026-11-27** (with accepted deferrals) | hosted evidence on `0c54457` | Local gate, CI, `verify:g0` 15/15 and removal 2/2 | See "G0: PASSED" |
-| 1 | Not started | — | — | — |
+| 1 | Implemented; **local checks pass; hosted check pending** | local commit, not pushed | See "Phase 1 evidence" | Push approval, then deployed private-window check |
 | 2 | Not started | — | — | — |
 | 3 | Not started | — | — | — |
 | 4 | Not started | — | — | — |
 | 5 | Not started | — | — | — |
 | 6 | Not started | — | — | — |
 | 7 | Not started | — | — | — |
+
+## Phase 0 final commit (owner-reported, 2026-11-27)
+Supplied by the owner at the start of the Phase 1 session; not re-checked in that session, apart from local `main` being at `c28b72b` and matching its `origin/main` tracking ref.
+- Final commit `c28b72b` was pushed. `ci` run 46027142444 and `secret-scan` run 46027142363 succeeded.
+- Vercel reported both deployments completed. Web health 200 paused; target health 200.
+- Both diagnostic routes returned 404 without a token.
+
+## Phase 1 evidence (2026-11-27, Windows 11, local only; run before the commit)
+The owner approved a local commit afterwards. No push or deployment approval.
+Built: `/editor` (three presets and custom bounded settings), `/challenge/{token}` quote form, `POST /api/challenges`, `POST /api/challenges/{token}/calculate`, a target-only pricing oracle (integer cents, BigInt rounding) and AES-256-GCM tokens (version, random IV and nonce, 24 h expiry, compact payload). No new dependencies. No web app source, script, lockfile or spike file changed; ESLint now forbids web imports of target code or the challenge fixtures.
+
+| Command (final code) | Result |
+|---|---|
+| `pnpm install --frozen-lockfile` | lockfile up to date |
+| `pnpm lint`, `pnpm typecheck` | pass |
+| `pnpm test:unit` | 137/137 |
+| `pnpm test:integration` | 54/54 (includes the target HTTP handlers and input contract parity) |
+| `pnpm build`, `pnpm verify:trace` | pass |
+| `pnpm test:e2e` | 6/6 browser tests, 12/12 Playwright (7 new target tests; the 5 Phase 0 tests unchanged) |
+| `pnpm audit --prod` | no known vulnerabilities |
+| `pnpm secrets:test` / `secrets:tree` / `secrets:history` | 15/15; 137 publishable files clean; history clean |
+| `git diff --check` | clean |
+
+- Arithmetic: expected prices are hand-worked; preset A also matches all `fixtures/rule-engine-cases.json` rows. Boundaries one dollar below, at and above thresholds, the cap, regional exclusion and half-up rounding are tested.
+- Tokens: a change to any single byte, other spellings of the last character, truncation, another key/purpose/version, a shortened tag, expiry at exactly 24 h and invalid authentic payloads are rejected. Page and API answer invalid links with 404; the API uses one generic message.
+- Leaks: in real Chromium clean contexts, challenge pages, response bodies, headers and console held none of the listed setting names, preset names, key name or token-code strings (the editor page is the positive control). Neither app's built client assets contain them, and there are no source maps there. This is a string search for those names, plus an exact check of the calculate response body; it does not search for setting values.
+- Extra run against `next start` with a throwaway key: captured server stdout/stderr contained only the startup banner (no token, key, setting name or request body); localhost challenge URL 211 characters; no browser console errors on valid pages; screenshots at 390, 1024 and 1440 px reviewed.
+- Completion signal: the output carries `data-result-state` and a sequence that increases on each success (tested with repeated prices); failures show an alert and clear the price.
+- Found by tests and fixed: the first payload format (full setting names) exceeded the token size limit; replaced by the compact form. One wrong test expectation was corrected.
+- Before E2E could run, local Playwright Chromium was missing (all 6 browser tests, including Phase 0 ones, failed at launch). Cause unknown. Reinstalled the pinned build 153.0.8010.12 with owner approval.
+- `/spike` and `/api/spike/calculate` are kept for `verify:g0` and the Phase 2 hosted checks.
+
+**G1 (target independent, editable hidden config, deterministic arithmetic, no leak): met by local evidence. Deployed target not checked.** CI has not run on this code.
+
+Limitations: the challenge token is in the URL path, so hosting platform request logs can contain it (it is ciphertext; `next dev` request logging is disabled in config, which was not exercised). No rate limit is configured for the target's public endpoints. The editor is public by design.
 
 ## Phase 0 evidence (2026-11-27, Windows 11, local only)
 | Command | Result |
@@ -173,7 +208,7 @@ Basis (docs/09): gateway alias, cost-header and capability smoke (owner-run, loc
 - Key expiry and remaining balance: not confirmed by the owner. docs/13 gives approximately 29 December 2026; confirm with the organizers before paid development.
 
 ## Release blockers (must all hold; none is satisfied)
-1. **Remove the diagnostic routes** `apps/web/app/api/spike/`, their gate (`parseSpikeEnv`, `spike-auth.ts`, `SPIKE_TOKEN`) and the tests that depend on them. Delete `SPIKE_TOKEN` from Vercel. Until then they stay disabled by default. Decide the fate of the target `/spike` page when Phase 1 replaces it.
+1. **Remove the diagnostic routes** `apps/web/app/api/spike/`, their gate (`parseSpikeEnv`, `spike-auth.ts`, `SPIKE_TOKEN`) and the tests that depend on them. Delete `SPIKE_TOKEN` from Vercel. Until then they stay disabled by default. The target `/spike` page and `/api/spike/calculate` were kept in Phase 1 (existing tests, `verify:g0` and the Phase 2 hosted browser checks need them); remove them with the rest.
 2. **No public paid execution** (`RUNS_PAUSED=true`) until atomic cost reservation (with verified rates or approved call caps), settlement, lease fencing and reconciliation are implemented and tested, including against real Redis.
 
 ## Versions
@@ -199,4 +234,4 @@ Node 26.13.1 (`engines` 26.x; Vercel docs list 26.x as available and default, ch
 5. Gateway: exact aliases via `/models`, approved tiny smoke, usage/`max_tokens` behaviour, verified rates or approved call caps, remaining balance and key expiry.
 
 ## Next action
-Phase 0 is complete. Commit and push the final records and the read-only gateway query (needs owner approval). Then Phase 1 (independent synthetic target, docs/03) in a fresh session when the owner asks. Optional before Phase 3: run `pnpm smoke:gateway-info` and ask the organizers for exact expiry, balance and prices.
+Owner approval to push the local Phase 1 commit (a push to `main` redeploys both Vercel apps). After the push, check CI and run the deployed target in a private window before marking P1.2. Do not start Phase 2 until the owner asks. Still deferred: hosted redirect blocking and cleanup after timeout/cancel (Phase 2), budgeted LiteLLM call from Vercel (Phase 3), run-route duration limit (Phase 4); before public paid use, cost reconciliation and tested atomic reservation, settlement, fencing and reconciliation; before paid development, confirm key expiry and balance; diagnostic route removal blocks release. Optional before Phase 3: run `pnpm smoke:gateway-info`.

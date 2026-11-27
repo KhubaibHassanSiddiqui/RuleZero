@@ -2,7 +2,10 @@ export default function HomePage() {
   return (
     <main>
       <h1>LegacyMart</h1>
-      <p>Fictional pricing desk. The challenge editor is not built yet.</p>
+      <p>A fictional pricing desk with made-up data. No orders are placed and no payment is taken.</p>
+      <p>
+        <a href="/editor">Create a pricing challenge</a>
+      </p>
     </main>
   );
 }

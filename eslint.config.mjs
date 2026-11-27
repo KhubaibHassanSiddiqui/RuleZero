@@ -33,6 +33,23 @@ export default tseslint.config(
     },
   },
   {
+    // docs/02: the web runtime never imports the target's implementation or its answers.
+    files: ['apps/web/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              regex: '(@rulezero/target|apps/target|(^|/)\\.\\./target/|fixtures/hidden-challenges)',
+              message: 'RuleZero must not import LegacyMart code or challenge answers.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     files: ['**/*.mjs'],
     languageOptions: {
       globals: { process: 'readonly', console: 'readonly', Buffer: 'readonly', fetch: 'readonly', AbortSignal: 'readonly', URL: 'readonly', Response: 'readonly' },

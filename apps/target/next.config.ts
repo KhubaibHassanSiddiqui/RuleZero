@@ -13,6 +13,9 @@ const securityHeaders = [
 const config: NextConfig = {
   poweredByHeader: false,
   reactStrictMode: true,
+  // Development request logs would print challenge tokens from the URL.
+  logging: { incomingRequests: false },
+  productionBrowserSourceMaps: false,
   outputFileTracingRoot: repoRoot,
   turbopack: { root: repoRoot },
   headers: () => Promise.resolve([{ source: '/:path*', headers: securityHeaders }]),
