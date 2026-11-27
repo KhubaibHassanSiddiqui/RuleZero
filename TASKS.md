@@ -5,9 +5,9 @@ Read CLAUDE.md and PROMPT.md. Only check tasks with actual evidence. G0–G5 in 
 - [x] P0.1 pnpm workspace, Next.js apps/web and apps/target, TS strict, Zod/contract validator, lint/test/build scripts, CI, server-only env validation, ignore secrets, fixed target form spike and health endpoints.
   - Evidence: local gate plus green `ci` and `secret-scan` runs on `330232d` (IMPLEMENTATION_STATUS.md). Hosted checks belong to P0.2/P0.3.
 - [ ] P0.2 Public personal repo and two Vercel roots, production origins, Fluid Compute/maxDuration, Marketplace Redis permission/quota and atomic lease/budget prototype; production paused by default. Prove separate invocations see same durable state. No model until budget admission wired or explicit tiny tracked owner smoke.
-  - Evidence: admission scripts and gated diagnostic routes pass on an in-memory emulation only. No Vercel project or hosted Redis yet.
+  - Evidence: both Vercel projects deployed; hosted admission probe passed and a later request read the persisted counter. Redeploy persistence, Redis permission, 500k monthly commands and eviction off are owner-confirmed. Web health 200 and paused. Open: Fluid Compute/maxDuration confirmation; hosted rate/cost limit checks.
 - [ ] P0.3 Local `/models` and approved tiny live smoke, exact aliases/usage/caps, verified price or explicitly approved call-cap; configure dev/judging/total ledger. No real key in prompts. Actual Vercel Chromium launch and form click, bundle compatibility and cleanup. If blocked, bounded retry then explicit API-only fallback; G0.
-  - Evidence: owner smoke scripts written (not run); local Chromium form clicks pass. Gateway and Vercel Chromium unverified.
+  - Evidence: Vercel Chromium launch, form clicks, editor block and fresh session passed three consecutive runs on `36d65f1` (IMPLEMENTATION_STATUS.md). Both exact aliases confirmed by owner-run `/models`. Owner-approved Haiku and Sonnet smokes passed (usage reported, `max_tokens=16` enforced, cost headers present). Verified pricing, ledger configuration and Vercel gateway reachability not done.
 
 ## Phase 1 — synthetic target (2h)
 - [ ] P1.1 Independent oracle, editor with bounded configs, immutable AES-GCM challenge token, expiry/tamper tests, server-only key, no config leak. Three synthetic presets and custom config.

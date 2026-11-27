@@ -3,7 +3,7 @@ Do not mark items done from planned work. No credentials, plaintext judge challe
 
 | Phase | Status | Commit | Checks/evidence | Blockers |
 |---|---|---|---|---|
-| 0 | **Local work complete; G0 NOT passed** | `c458298`; pushed through `330232d` | Local gate and commit record below | Web deploy, hosted Redis and Chromium, gateway smoke |
+| 0 | **Local work complete; G0 NOT passed** | `c458298`; pushed through `330232d` | Local gate and commit record below | Ledger configuration; see G0 open items |
 | 1 | Not started | — | — | — |
 | 2 | Not started | — | — | — |
 | 3 | Not started | — | — | — |
@@ -73,11 +73,61 @@ Do not mark items done from planned work. No credentials, plaintext judge challe
 - Owner approved one further fix (an exception to the single bounded attempt in docs/14). If it fails on Vercel, stop and take the next decision, including the API-only fallback, to the owner.
 
 ### Fix 2 (commit and push approved; not verified on Vercel at commit time)
+- After push of `36d65f1`: `ci` run 46017197952 and `secret-scan` run 46017197733 succeeded; both Vercel deployments reported completed; target health 200; unauthenticated browser route 404. **Hosted browser result below.**
+
+### Hosted Chromium: PASS (owner-supplied reports, deployment of `36d65f1`, https://rulezero-web.vercel.app)
+Three consecutive runs, all `ok`, `serverless`, Node 26.13.1, serverless Chromium 153.0.8010.0, `editorBlocked` (now a real check) and `freshContextClean` true; each had five submissions with the expected prices, including the repeated 25.
+
+| instanceRun | launchMs | relaunchMs | totalMs |
+|---|---|---|---|
+| 1 | 2866 | 41 | 5181 |
+| 2 | 39 | 40 | 2219 |
+| 3 | 37 | 38 | 2029 |
+
+- Runs 2 and 3 reused the instance. Run 1 may not be fully cold (an unauthenticated route check had loaded the function without starting Chromium). One earlier failed deployment also logged a 2624 ms first launch.
+- Both observed first launches were well under the 15 s launch timeout. **The cause of the one local timeout remains unknown**; it has not been seen on Vercel in these few runs.
+- Not verified on Vercel: redirect denial and timeout/cancel cleanup (local tests only), execute-route `maxDuration`, Fluid Compute setting, function size and the web build's pnpm version.
 - Test first: the unchanged code with serverless process flags failed locally exactly as on Vercel (`TARGET_BLOCKED`, stage `fresh-context`, `Error`).
 - **Correction: every earlier `editorBlocked: true` result (local, E2E, CI, and passing that stage on Vercel) was invalid evidence.** The popup handler also closed the probe page, so the navigation was rejected even with no blocking rule (confirmed by experiment). Policy unit tests and the redirect-denial browser test were not affected.
 - Changes: separate browser for the fresh session (`relaunchMs` reported); popup handler limited to page-opened popups; editor probe reuses the page and passes only on `ERR_BLOCKED_BY_CLIENT`; new `BROWSER_CLOSED` code.
 - New browser tests: full spike with default and serverless process flags, asserting the editor request never reaches the server; closed-browser classification.
 - Local: lint, typecheck, unit 76/76, integration 13/13, build, trace check, browser 6/6, E2E 5/5, tree scan clean. Local Windows Chromium only approximates the serverless binary.
+
+## Hosted Redis admission probe: PASS (owner-supplied output, 2026-11-27)
+- Probe `f5844c3f-599b-4bff-ad7f-4ffcf64177bc` through the deployed web route: `passed`, 1 of 10 concurrent admissions, 11 distinct reservations plus 1 of 8 duplicate-id reservations accepted (run cap 12), stale lease refused. Owner release is part of `passed`.
+- A separate request read `persistedCalls: "12"`. The owner confirmed a redeploy between the two, so the counter persisted across deployments.
+- Scope: contention came from parallel REST calls inside one invocation. Contention between separate invocations, rate-limit, cost-cap, pause and TTL-expiry behaviour were not exercised on hosted Redis (emulation tests only, TTL expiry not at all). This is the Phase 0 prototype, not the Phase 4 atomicity gate.
+- Owner-reported: organizers permit Marketplace Redis; region Washington (functions logged iad1 for the target build); 500,000 commands per month; eviction off. Storage limit not reported.
+- Owner indicated `SPIKE_TOKEN` was removed and the web app redeployed (not independently verifiable: the routes return 404 without a token either way). Route code removal remains a release blocker.
+
+## Gateway model check (owner-run, 2026-11-27)
+- `pnpm.cmd smoke:models`: 2 models visible to the key, `claude-sonnet-5-5` and `claude-haiku`, both matching the code allowlist exactly. No completion requested.
+- At the time of the model check, completion behaviour was unverified (see the Haiku smoke below).
+
+### Paid Haiku smoke (owner-approved, owner-run once, local, 2026-11-27)
+- HTTP 200 in 1453 ms; requested and reported model `claude-haiku`; usage prompt 25, completion 16, total 41; reasoning and cache tokens 0; `finish_reason: length`, so `max_tokens=16` was enforced.
+- The gateway returned LiteLLM response-cost and key-spend headers. Values are kept out of public Git (owner private notes). Their match with organizer billing is **not verified**, and one call cannot determine separate input and output rates.
+- Sonnet smoke (separately approved, run once): HTTP 200 in 1260 ms; requested and reported `claude-sonnet-5-5`; usage prompt 25, completion 16, total 41; reasoning and cache tokens 0; `max_tokens=16` enforced; cost headers present. The key-spend header rose by exactly this call's reported cost, so the gateway counter was consistent across the two calls (not proof of billing or of remaining balance).
+- **Imported development usage: 2 calls (1 Haiku, 1 Sonnet), 82 tokens, outside the Redis ledger.** Both must be counted when the ledger and call caps are configured.
+- This small prompt does not show reasoning, caching or long-output billing behaviour.
+- Not verified: per-million prices, remaining balance, key expiry, gateway reachability from Vercel (needs a budgeted owned run, not an open smoke route).
+
+## Hosted web configuration: healthy and paused (verified by request, 2026-11-27)
+- After the owner set the Production variables and redeployed: web `/api/health` 200 `{"status":"ok","paused":true}` (config shapes valid and Redis `PING` from Vercel; the gateway is not contacted). Target health 200.
+- Both diagnostic routes return 404 without a token (this alone does not prove `SPIKE_TOKEN` is deleted).
+- Web build pnpm version and Fluid Compute setting: not yet reported.
+
+## G0: NOT PASSED. Open items
+| Item | State |
+|---|---|
+| Budget enforcement mode, per-phase and global call caps, verified per-alias rates (P0.3 ledger configuration) | Not done. Caps and rates are blank, so paid readiness fails closed. Import the 2 smoke calls when configured. |
+| Hosted Redis rate limit, cost caps, pause flag; contention between separate invocations; TTL expiry | Not exercised on hosted Redis |
+| Fluid Compute and function duration limit | Owner confirmation pending; the execute route does not exist yet |
+| Hosted redirect denial and timeout/cancel cleanup (docs/14 spike list) | Local tests only |
+| Gateway call from Vercel through budgeted code (docs/13) | Needs Phase 3 gateway use with the ledger; not to be tested by an open route |
+| Key expiry and remaining balance | Not reported |
+
+Met so far: exact aliases, both capability smokes with enforced `max_tokens` and cost headers (billing match unverified), hosted Chromium click-through (three runs), hosted admission/run-cap probe with persistence across a redeploy, both apps healthy, web paused.
 
 ## Release blockers (must all hold; none is satisfied)
 1. **Remove the diagnostic routes** `apps/web/app/api/spike/`, their gate (`parseSpikeEnv`, `spike-auth.ts`, `SPIKE_TOKEN`) and the tests that depend on them. Delete `SPIKE_TOKEN` from Vercel. Until then they stay disabled by default. Decide the fate of the target `/spike` page when Phase 1 replaces it.
@@ -106,4 +156,4 @@ Node 26.13.1 (`engines` 26.x; Vercel docs list 26.x as available and default, ch
 5. Gateway: exact aliases via `/models`, approved tiny smoke, usage/`max_tokens` behaviour, verified rates or approved call caps, remaining balance and key expiry.
 
 ## Next action
-Deploy the web project for the Chromium spike (needs no Redis or gateway key), then provision Redis. Complete the blockers and pass G0 (or choose the labelled API-only fallback under docs/14). Phase 1 has no gateway or Redis dependency and can start once the owner accepts that G0 is still open.
+Obtain per-alias rates (or approve conservative call caps), confirm Fluid Compute, key expiry and balance. Complete the blockers and pass G0 (or choose the labelled API-only fallback under docs/14). Phase 1 has no gateway or Redis dependency and can start once the owner accepts that G0 is still open.

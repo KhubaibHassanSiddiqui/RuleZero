@@ -16,6 +16,8 @@ Steps only the owner may perform. Never paste a secret into Claude Code, a comma
 | `pnpm smoke:models` | `GET /models` | gateway, no completion |
 | `pnpm smoke:gateway haiku --confirm-paid` | one 16 output token completion | **paid** |
 
+If Windows PowerShell reports that running scripts is disabled, use `pnpm.cmd` instead of `pnpm`. Do not change the execution policy for this.
+
 Gitleaks is required: `winget install --id Gitleaks.Gitleaks --exact`. Hooks block if it is missing.
 
 ## 1. First push (foundation commit `c458298` exists locally)
