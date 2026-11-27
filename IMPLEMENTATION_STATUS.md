@@ -129,6 +129,19 @@ Three consecutive runs, all `ok`, `serverless`, Node 26.13.1, serverless Chromiu
 
 Met so far: exact aliases, both capability smokes with enforced `max_tokens` and cost headers (billing match unverified), hosted Chromium click-through (three runs), hosted admission/run-cap probe with persistence across a redeploy, both apps healthy, web paused.
 
+## G0 completion pass (prepared locally; hosted run pending)
+- Added `limits` and `contend` actions to the temporary Redis route (`limits-probe.ts`): rate limit, phase and global call caps, phase and global cost caps, pause, lease expiry with stale writer, and cross-request lease contention.
+- Added owner-run `pnpm verify:g0` and `verify:g0 --removed` (runbook step 6). Runner pass/fail and refusal behaviour was exercised against a local stand-in only.
+- Local: lint, typecheck, unit 76/76, integration 17/17, build, trace check, browser 6/6, E2E 5/5, tree scan clean. `b00cd8a` (records) pushed with owner approval.
+
+## G0 hosted run 1 (owner-run `verify:g0`, 2026-11-27): 7 passed, 2 failed
+- Ran against the deployment of `b00cd8a`, **before the new probe code was committed or pushed**.
+- Passed: both health endpoints (web paused), diagnostic route hidden without token, two browser runs (Node 26.13.1, Chromium 153.0.8010.0; launch/relaunch/total ms 4318/50/7340 then 59/58/2558), Redis admission/run cap/duplicate/stale writer, counter read by a later request.
+- Failed: limits probe (HTTP 400) and contention (no outcomes). Expected for this deployment: its route accepts only `probe` and `read` (checked with git). **Neither hosted check has run yet.**
+- `verify:g0 --removed` failed (both HTTP 200): the token was still active on the running deployment. It must be deleted and the app redeployed.
+- Owner-reported: Fluid Compute on; build log shows pnpm v12.23.0 (the owner was asked for the web build); call caps 58/120/178 approved (conservative-call-cap; cost remains unverified); the four later-phase deferrals accepted. Whether the budget variables are saved in Vercel is not confirmed.
+- Key expiry and remaining balance: not confirmed by the owner. docs/13 gives approximately 29 December 2026; confirm with the organizers before paid development.
+
 ## Release blockers (must all hold; none is satisfied)
 1. **Remove the diagnostic routes** `apps/web/app/api/spike/`, their gate (`parseSpikeEnv`, `spike-auth.ts`, `SPIKE_TOKEN`) and the tests that depend on them. Delete `SPIKE_TOKEN` from Vercel. Until then they stay disabled by default. Decide the fate of the target `/spike` page when Phase 1 replaces it.
 2. **No public paid execution** (`RUNS_PAUSED=true`) until atomic cost reservation (with verified rates or approved call caps), settlement, lease fencing and reconciliation are implemented and tested, including against real Redis.

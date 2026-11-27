@@ -3,6 +3,7 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { parseSpikeEnv, parseStorageEnv } from '@/src/server/config/env';
+import { contendForLease, runLimitsProbe } from '@/src/server/infrastructure/redis/limits-probe';
 import { readProbeCalls, runConcurrencyProbe } from '@/src/server/infrastructure/redis/probe';
 import { createUpstash } from '@/src/server/infrastructure/redis/upstash';
 import { isAuthorizedSpike } from '@/src/server/infrastructure/spike-auth';
@@ -13,8 +14,13 @@ export const maxDuration = 60;
 
 const bodySchema = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('probe') }),
+  z.strictObject({ action: z.literal('limits') }),
+  z.strictObject({ action: z.literal('contend'), probeId: z.uuid() }),
   z.strictObject({ action: z.literal('read'), probeId: z.uuid() }),
 ]);
+
+/** Identifies the function instance, to show whether contenders ran on different ones. */
+const instanceId = randomUUID();
 
 const json = (body: unknown, status = 200) => Response.json(body, { status, headers: { 'cache-control': 'no-store' } });
 
@@ -37,13 +43,23 @@ export async function POST(request: Request): Promise<Response> {
   if (!body.success) return json({ error: 'INVALID_INPUT' }, 400);
 
   const { runner } = createUpstash(storage.config);
+  const command = body.data;
   try {
-    if (body.data.action === 'read') {
-      return json({ probeId: body.data.probeId, persistedCalls: await readProbeCalls(runner, body.data.probeId) });
+    switch (command.action) {
+      case 'read':
+        return json({ probeId: command.probeId, persistedCalls: await readProbeCalls(runner, command.probeId) });
+      case 'contend':
+        return json({ outcome: await contendForLease(runner, command.probeId, randomUUID()), instanceId });
+      case 'limits': {
+        const report = await runLimitsProbe(runner, randomUUID());
+        return json({ report }, report.passed ? 200 : 502);
+      }
+      case 'probe': {
+        const probeId = randomUUID();
+        const report = await runConcurrencyProbe(runner, probeId);
+        return json({ probeId, report }, report.passed ? 200 : 502);
+      }
     }
-    const probeId = randomUUID();
-    const report = await runConcurrencyProbe(runner, probeId);
-    return json({ probeId, report }, report.passed ? 200 : 502);
   } catch {
     return json({ error: 'STORAGE_UNAVAILABLE' }, 503);
   }

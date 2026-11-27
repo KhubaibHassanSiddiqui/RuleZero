@@ -147,3 +147,30 @@ Record privately (not in Git): usage, any cost header, whether `max_tokens` was 
 - **conservative-call-cap**: approve caps explicitly and set `BUDGET_ENFORCEMENT_MODE`.
 
 Note: the Phase 0 ledger reserves whatever cost it is given. The rate-based cost estimator is Phase 3 work, so no paid application run is possible or permitted yet.
+
+## 6. Complete G0 (one hosted pass, no model calls)
+
+1. After the probe code is pushed and both deployments are Ready, add `SPIKE_TOKEN` (new random value, Sensitive, Production only) to the web project, keep `RUNS_PAUSED=true`, apply the owner's budget settings, confirm Fluid Compute is on, and redeploy once.
+2. In your own PowerShell, at the repository root:
+
+```powershell
+$secure = Read-Host 'SPIKE_TOKEN' -AsSecureString
+$env:SPIKE_TOKEN = [System.Net.NetworkCredential]::new('', $secure).Password
+Remove-Variable secure
+```
+
+```powershell
+pnpm.cmd verify:g0
+```
+
+3. Delete `SPIKE_TOKEN` in Vercel, redeploy, then prove the old token no longer works and clear it:
+
+```powershell
+pnpm.cmd verify:g0 --removed
+```
+
+```powershell
+Remove-Item Env:SPIKE_TOKEN
+```
+
+`verify:g0` sends the token only to the fixed web origin and never prints it. It checks both health endpoints, two hosted browser runs, admission and persistence, every ledger refusal path with lease expiry, and eight simultaneous lease requests.

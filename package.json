@@ -11,6 +11,7 @@
     "dev": "pnpm --parallel --filter \"./apps/*\" dev",
     "build": "pnpm --filter \"./apps/*\" build",
     "verify:trace": "node scripts/verify-serverless-trace.mjs",
+    "verify:g0": "node scripts/smoke/g0.mjs",
     "lint": "eslint . --max-warnings 0",
     "typecheck": "pnpm --filter \"./apps/*\" typecheck && tsc --noEmit -p tsconfig.json",
     "test": "pnpm test:unit && pnpm test:integration",
