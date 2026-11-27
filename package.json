@@ -24,7 +24,8 @@
     "secrets:staged": "node scripts/security/scan.mjs staged",
     "secrets:history": "node scripts/security/scan.mjs history",
     "smoke:models": "node --env-file=apps/web/.env.local scripts/smoke/models.mjs",
-    "smoke:gateway": "node --env-file=apps/web/.env.local scripts/smoke/gateway.mjs"
+    "smoke:gateway": "node --env-file=apps/web/.env.local scripts/smoke/gateway.mjs",
+    "smoke:gateway-info": "node --env-file=apps/web/.env.local scripts/smoke/gateway-info.mjs"
   },
   "devDependencies": {
     "@eslint/js": "9.39.5",

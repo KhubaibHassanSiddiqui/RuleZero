@@ -174,3 +174,11 @@ Remove-Item Env:SPIKE_TOKEN
 ```
 
 `verify:g0` sends the token only to the fixed web origin and never prints it. It checks both health endpoints, two hosted browser runs, admission and persistence, every ledger refusal path with lease expiry, and eight simultaneous lease requests.
+
+## 7. Read-only gateway key and pricing query (no inference)
+
+```powershell
+pnpm.cmd smoke:gateway-info
+```
+
+GET requests only, with your local key. Lines marked `PRIVATE` (spend, budget, remaining) stay with you; commit none of the output. A 401, 403 or 404 means that route is not available to this key: ask the organizers instead. Reported rates are the gateway's LiteLLM settings, not confirmed billing. Before using them, check that the predicted 25 + 16 token cost matches each smoke call's `x-litellm-response-cost` header.

@@ -3,7 +3,7 @@ Do not mark items done from planned work. No credentials, plaintext judge challe
 
 | Phase | Status | Commit | Checks/evidence | Blockers |
 |---|---|---|---|---|
-| 0 | **Local work complete; G0 NOT passed** | `c458298`; pushed through `330232d` | Local gate and commit record below | Ledger configuration; see G0 open items |
+| 0 | **Complete; G0 PASSED 2026-11-27** (with accepted deferrals) | hosted evidence on `0c54457` | Local gate, CI, `verify:g0` 15/15 and removal 2/2 | See "G0: PASSED" |
 | 1 | Not started | — | — | — |
 | 2 | Not started | — | — | — |
 | 3 | Not started | — | — | — |
@@ -117,7 +117,7 @@ Three consecutive runs, all `ok`, `serverless`, Node 26.13.1, serverless Chromiu
 - Both diagnostic routes return 404 without a token (this alone does not prove `SPIKE_TOKEN` is deleted).
 - Web build pnpm version and Fluid Compute setting: not yet reported.
 
-## G0: NOT PASSED. Open items
+## Superseded: earlier G0 open items (history; see "G0: PASSED")
 | Item | State |
 |---|---|
 | Budget enforcement mode, per-phase and global call caps, verified per-alias rates (P0.3 ledger configuration) | Not done. Caps and rates are blank, so paid readiness fails closed. Import the 2 smoke calls when configured. |
@@ -133,6 +133,36 @@ Met so far: exact aliases, both capability smokes with enforced `max_tokens` and
 - Added `limits` and `contend` actions to the temporary Redis route (`limits-probe.ts`): rate limit, phase and global call caps, phase and global cost caps, pause, lease expiry with stale writer, and cross-request lease contention.
 - Added owner-run `pnpm verify:g0` and `verify:g0 --removed` (runbook step 6). Runner pass/fail and refusal behaviour was exercised against a local stand-in only.
 - Local: lint, typecheck, unit 76/76, integration 17/17, build, trace check, browser 6/6, E2E 5/5, tree scan clean. `b00cd8a` (records) pushed with owner approval.
+
+## G0: PASSED (2026-11-27)
+Basis (docs/09): gateway alias, cost-header and capability smoke (owner-run, local); deployed Vercel Chromium click-through; hosted Redis persistence, atomic admission and limits (`verify:g0` 15/15, removal 2/2 on `0c54457`). Owner confirmed: Fluid Compute on; approved budget variables saved in web Production (conservative-call-cap, 58/120/178; owner-reported, not readable by request); the deferrals below. Verified by request afterwards: web health 200 paused, target 200, diagnostic routes 404 without token.
+
+**Accepted deferrals (still required):**
+| Check | Due |
+|---|---|
+| Hosted redirect denial and timeout/cancel cleanup | Phase 2 |
+| Gateway call from Vercel through budgeted code | Phase 3 |
+| Duration limit on the real execute route | Phase 4 |
+| Reconcile gateway cost headers with organizer billing | Before public paid use |
+
+**Carried risks:** exact key expiry, remaining balance and per-model prices unconfirmed (**confirm expiry and balance before paid development**); call caps are an estimate, not a spend guarantee; the 2 smoke calls are accounted for by the development cap of 58 and are not in Redis counters; the one local launch timeout is unexplained. The web build's pnpm version rests on the owner's quoted `pnpm v12.23.0` line.
+
+**G0 does not permit public paid execution.** Release blockers below are unchanged.
+
+## G0 hosted run 2: PASS (owner-supplied output, deployment of `0c54457`)
+- `verify:g0`: **15 passed, 0 failed.** Health (web paused); route hidden without token; two browser runs (Node 26.13.1, Chromium 153.0.8010.0; launch/relaunch/total ms 2957/41/5344 then 57/48/2085); admission, run cap, duplicate, stale writer; counter read by a later request; hosted rate limit, phase and global call caps, phase and global cost caps, pause, lease expiry with stale writer; 8 simultaneous requests gave exactly one lease across **3 distinct instances**.
+- `verify:g0 --removed`: 2 passed, so the old token no longer opens either diagnostic route.
+- These supersede the earlier "not exercised on hosted Redis" and "hosted result pending" notes.
+- The one confirmation then outstanding (budget variables) was given; see "G0: PASSED".
+
+## Organizer terms and pricing (from the organizer email, as reported by the owner)
+- $25 total, non-refillable, covering development and judging; 60 requests/minute; expiry approximately 29 December 2026; aliases `claude-sonnet-5-5` and `claude-haiku` (Haiku 5.5 backend).
+- **Not provided:** exact expiry time, current spending, remaining balance, per-model token prices. Confirm expiry and balance before paid development. Never assume public vendor pricing.
+- Allocation unchanged: $8 development, $15 judging, $2 contingency. Prices stay configurable (`*_USD_PER_MILLION`); blank rates with approved conservative call caps (58/120/178) and per-run call/token limits.
+- Added owner-run `pnpm smoke:gateway-info` (uncommitted): GET-only `/key/info` and three model-info routes, allowlisted output. LiteLLM docs do not confirm an ordinary key may read them. **Not yet run against the gateway.** Offline tests with a fake fetch pass; lint, typecheck, unit 81/81, integration 17/17, tree scan clean.
+
+## G0 probe deployment (2026-11-27)
+- `0c54457` pushed with owner approval: `ci` run 46025348274 and `secret-scan` run 46025348164 succeeded; both Vercel deployments completed; web health 200 paused, target 200; Redis diagnostic route 404 without token. Hosted run 2 pending.
 
 ## G0 hosted run 1 (owner-run `verify:g0`, 2026-11-27): 7 passed, 2 failed
 - Ran against the deployment of `b00cd8a`, **before the new probe code was committed or pushed**.
@@ -169,4 +199,4 @@ Node 26.13.1 (`engines` 26.x; Vercel docs list 26.x as available and default, ch
 5. Gateway: exact aliases via `/models`, approved tiny smoke, usage/`max_tokens` behaviour, verified rates or approved call caps, remaining balance and key expiry.
 
 ## Next action
-Obtain per-alias rates (or approve conservative call caps), confirm Fluid Compute, key expiry and balance. Complete the blockers and pass G0 (or choose the labelled API-only fallback under docs/14). Phase 1 has no gateway or Redis dependency and can start once the owner accepts that G0 is still open.
+Phase 0 is complete. Commit and push the final records and the read-only gateway query (needs owner approval). Then Phase 1 (independent synthetic target, docs/03) in a fresh session when the owner asks. Optional before Phase 3: run `pnpm smoke:gateway-info` and ask the organizers for exact expiry, balance and prices.
