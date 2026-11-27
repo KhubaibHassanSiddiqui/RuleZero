@@ -10,6 +10,12 @@ const securityHeaders = [
   { key: 'Content-Security-Policy', value: "frame-ancestors 'none'; base-uri 'self'; object-src 'none'" },
 ];
 
+// Needed by every route that launches a browser; verify-serverless-trace.mjs checks each one.
+const browserRuntimeFiles = [
+  '../../node_modules/.pnpm/@sparticuz+chromium@153.0.0*/node_modules/@sparticuz/chromium/bin/**',
+  '../../node_modules/.pnpm/playwright-core@1.63.0/node_modules/playwright-core/**',
+];
+
 const config: NextConfig = {
   poweredByHeader: false,
   reactStrictMode: true,
@@ -20,10 +26,8 @@ const config: NextConfig = {
   // playwright-core data such as browsers.json. Verified by scripts/verify-serverless-trace.mjs.
   // Any later route that launches a browser needs the same entries.
   outputFileTracingIncludes: {
-    '/api/spike/browser': [
-      '../../node_modules/.pnpm/@sparticuz+chromium@153.0.0*/node_modules/@sparticuz/chromium/bin/**',
-      '../../node_modules/.pnpm/playwright-core@1.63.0/node_modules/playwright-core/**',
-    ],
+    '/api/spike/browser': browserRuntimeFiles,
+    '/api/spike/adapter': browserRuntimeFiles,
   },
   headers: () => Promise.resolve([{ source: '/:path*', headers: securityHeaders }]),
 };

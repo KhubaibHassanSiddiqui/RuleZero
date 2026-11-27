@@ -39,6 +39,8 @@ export default defineConfig({
         ...noSecrets,
         TARGET_PUBLIC_ORIGIN: 'http://localhost:3001',
         TARGET_CHALLENGE_KEY: process.env['RZ_E2E_TARGET_KEY'],
+        // TEMPORARY: for the local rehearsal of the Phase 2 hosted checks.
+        TARGET_DIAGNOSTICS: 'enabled',
       },
     },
     {

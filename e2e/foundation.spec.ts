@@ -17,7 +17,7 @@ test('web health fails closed without storage and gateway config', async ({ requ
 });
 
 test('diagnostic routes are invisible without the token', async ({ request }) => {
-  for (const path of ['browser', 'redis']) {
+  for (const path of ['browser', 'redis', 'adapter']) {
     expect((await request.post(`${WEB}/api/spike/${path}`)).status()).toBe(404);
     const wrong = await request.post(`${WEB}/api/spike/${path}`, { headers: { authorization: 'Bearer wrong' } });
     expect(wrong.status()).toBe(404);

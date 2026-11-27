@@ -16,9 +16,12 @@ Read CLAUDE.md and PROMPT.md. Only check tasks with actual evidence. G0–G5 in 
   - Evidence: form, endpoint, completion signal, keyboard and 390 px checks in clean local Chromium contexts; the existing web browser policy blocks the editor; CI green on `88546e9`; owner-reported private-window check of the deployed target passed. G1 passed. The Phase 2 BrowserPort policy must also exclude `/editor` and `/api/challenges`.
 
 ## Phase 2 — deterministic core (3h)
-- [ ] P2.1 RuleModel/contract parity, exact integer arithmetic and validation fixtures/negative tests.
+- [x] P2.1 RuleModel/contract parity, exact integer arithmetic and validation fixtures/negative tests.
+  - Evidence (local only): unit 353/353 and integration 64/64 including parity (IMPLEMENTATION_STATUS.md "Phase 2 local evidence"). Branch coverage not measured.
 - [ ] P2.2 Browser port/allowlist, visible UI snapshot, locator mapping, experiment batch, cleanup/timeouts, actual observations; API fallback separate if needed.
-- [ ] P2.3 Dedupe, candidate scoring, optional boundary/disagreement, immutable evidence, real target integration test.
+  - Local checks pass. **Open:** hosted redirect blocking, cleanup after timeout and cancellation, and a hosted run of the adapter. API fallback not built.
+- [x] P2.3 Dedupe, candidate scoring, optional boundary/disagreement, immutable evidence, real target integration test.
+  - Evidence (local only): experiment and scoring tests; integration test against the built LegacyMart through its UI. Optional boundary search and disagreement not built.
 
 ## Phase 3 — agents (4h)
 - [ ] P3.1 Server-only LiteLLM adapter, model routing Haiku/Sonnet, max_tokens, structured decisions, sanitized usage, no auto retry; fake adapter tests and Redis pre-dispatch reservation already active for real calls.
@@ -37,6 +40,7 @@ Read CLAUDE.md and PROMPT.md. Only check tasks with actual evidence. G0–G5 in 
 
 ## Phase 6 — release hardening (3h)
 - [ ] P6.0 **Blocking:** remove the Phase 0 diagnostic routes, their token gate and dependent tests; delete `SPIKE_TOKEN` from Vercel. No release while `apps/web/app/api/spike/` exists.
+  - Includes the Phase 2 diagnostics: the adapter route, `apps/target/app/api/diagnostics/`, `TARGET_DIAGNOSTICS` and the verifier (full list in IMPLEMENTATION_STATUS.md "Release blockers").
 - [ ] P6.0b **Blocking:** public paid execution stays disabled until atomic cost reservation, settlement, fencing and reconciliation are implemented and tested (P3.1, P4.1).
 - [ ] P6.1 Negative security, lease/budget/rate limits, no secrets/hidden config, CI and both builds. Fix critical/high defects; G4.
 - [ ] P6.2 Production incognito full workflow, three fresh challenges if dev allowance permits, actual scorecard and rollback/redeploy check; G5. No invented benchmark. Budget safety overrides additional tests, document coverage shortfall.

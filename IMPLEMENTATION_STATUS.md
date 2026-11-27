@@ -5,7 +5,7 @@ Do not mark items done from planned work. No credentials, plaintext judge challe
 |---|---|---|---|---|
 | 0 | **Complete; G0 PASSED 2026-11-27** (with accepted deferrals) | hosted evidence on `0c54457` | Local gate, CI, `verify:g0` 15/15 and removal 2/2 | See "G0: PASSED" |
 | 1 | **Complete; G1 PASSED 2026-11-27** | `88546e9`, pushed | Local gate, CI, owner private-window check | None for Phase 1 |
-| 2 | Not started | — | — | — |
+| 2 | **Open: local gates pass; hosted checks not run** | local commit, not pushed | See "Phase 2 local evidence" | Hosted redirect, cleanup and adapter checks |
 | 3 | Not started | — | — | — |
 | 4 | Not started | — | — | — |
 | 5 | Not started | — | — | — |
@@ -18,7 +18,85 @@ Supplied by the owner at the start of the Phase 1 session; not re-checked in tha
 - Vercel reported both deployments completed. Web health 200 paused; target health 200.
 - Both diagnostic routes returned 404 without a token.
 
-## Phase 1 evidence (2026-11-27, Windows 11, local only; run before the commit)
+## Phase 1 final records push (supplied by the owner from the previous session)
+Not re-checked in the Phase 2 session, apart from local `main` being at `cdacde3` with a clean tree at its start.
+- `cdacde3` was pushed. `ci` run 46032918492 and `secret-scan` run 46032918506 succeeded.
+- Both Vercel deployments completed. Web health 200 paused; target health 200.
+- Both diagnostic routes returned 404 without a token.
+
+## Phase 2 local evidence (2026-11-27, Windows 11, local only; run before the commit, nothing pushed or deployed)
+**Phase 2 is not complete.** The deferred hosted checks (see "Open") have not been run. G2 belongs to Phase 3 and was not attempted. No AI inference, gateway request or paid call was made, and nothing was downloaded.
+
+### Built (new files only; no previously tracked source, config or test file changed)
+- P2.1: Zod schemas matching the experiment-input, observation, ui-snapshot, workflow-mapping and rule-model contracts; cross-field model and mapping checks; pure RuleModelV1 evaluator with BigInt rounding and exact cent differences; canonical form and SHA-256 hash; scoring and ranking; unseen-input pool. **No contract changed.**
+- P2.2: BrowserPort and a Playwright adapter: exact target URL validation, per-instance allowlist, visible accessible snapshot (server-assigned F/A/O IDs; at most 5 fields, 1 action, 1 output), two completion strategies, typed sanitized failures, cancellation and cleanup. Versions unchanged; no new dependency.
+- P2.3: immutable in-memory evidence log, attempt budget (100, 30 held for holdout), sequential batches of at most 12, one retry for transient failures, training cache, separate repeats, nondeterminism stop, typed tools for later phases. Boundary search and candidate disagreement (optional) were **not** built.
+- A second test-only form, and `docs/16-browser-core-and-targets.md` (reusable parts, domain-specific parts, onboarding, network limits).
+
+### Commands
+| Command | Result |
+|---|---|
+| `pnpm install --frozen-lockfile` | lockfile up to date |
+| `pnpm lint`, `pnpm typecheck` | pass |
+| `pnpm test:unit` | 353/353 |
+| `pnpm test:integration` | 64/64 (includes JSON Schema and Zod parity on mutated samples) |
+| `pnpm build`, `pnpm verify:trace` | pass (271 files rebuilt, 4 Chromium archives; no new browser route) |
+| `pnpm test:e2e` | 109/109 browser tests and 12/12 Playwright. Two later edits to `legacymart.test.ts` only (timing line, token redaction) were rechecked by running that file (2/2), lint and typecheck |
+| Browser project repeated 3 times | 109/109 each |
+| `pnpm audit --prod` | no known vulnerabilities |
+| `pnpm secrets:test` / `secrets:tree` / `secrets:history` | 15/15; 172 publishable files clean; history clean |
+| `git diff --check`, and the same check on each new file | clean |
+
+- Branch coverage was not measured (no coverage package installed), so the docs/09 80% goal is unverified.
+- LegacyMart integration (real built target behind a request-recording proxy): nine UI submissions with hand-worked prices; a test-supplied model scored 9/9 and an uncapped variant ranked below it with differences -1200 and -1268 cents. After setup the target received only the challenge page, static assets and nine calculate requests of that challenge. The mapping and candidates were supplied by the test.
+- Local browser timings (not Vercel evidence), one run: that session, launch to close with nine submissions, 1256 ms; per observation 79-114 ms. The existing spike reported launch 64 ms, relaunch 58 ms, total 835 ms.
+
+### Findings during testing
+1. **Request routing alone let two requests through:** an `<a download>` click and a shared-worker fetch reached the test server (default and serverless flags). Fix: the adapter adds a sandbox Content-Security-Policy to the one page document it allows. With it, neither arrived. A control test shows the same hostile script reaching the server from an unguarded browser. The Phase 0 spike still uses routing only (fixed owned page).
+2. With local Chromium and `--single-process --no-zygote`, the second half of the combined hostile script crashed the browser, with and without that policy; each technique alone did not. No forbidden request arrived and the attempt failed closed (`BROWSER_CLOSED`; the test also accepts `TARGET_TIMEOUT`). The strict assertion that a quote still succeeds after the hostile page applies to the default launch only. The minimal combination was not isolated, and Vercel behaviour is unknown.
+3. Test-only corrections: a stale-result test that never had an old price on screen was strengthened; a leak assertion had also banned the public origin on the target object; a source scan matched `redis.eval(`.
+
+### Failure classifications
+`LAUNCH_FAILED`, `BROWSER_CLOSED`, `TARGET_BLOCKED` (redirect, navigation away, 401/403, login wall), `TARGET_RATE_LIMITED` (429), `TARGET_UNSUPPORTED`, `TARGET_TIMEOUT`, `TARGET_NAVIGATION_FAILED`, `TARGET_CALCULATION_FAILED`, `TARGET_NONDETERMINISTIC`, `OUTPUT_PARSE_FAILED`, `OUTPUT_AMBIGUOUS`, `CANCELLED`, `DEADLINE_EXCEEDED`, `BUDGET_EXCEEDED`; caller errors `INVALID_INPUT`, `INVALID_MAPPING`, `INVALID_TARGET`, `NOT_CONFIGURED`. Retried once: browser closed, timeout, navigation and calculation failures. A timeout that survives its retry stops the session.
+
+### Decisions
+- An invalid request becomes a separate rejection record (the observation contract requires a valid input); it is not an attempt. A batch with any invalid input submits nothing.
+- Attempt type, fingerprint and purpose wrap the contract observation, which is unchanged.
+- A result also requires exactly one successful calculate request for its click.
+- Manual and training attempts share the 70 non-holdout attempts. Scoring counts each distinct input once.
+- The model hash ignores rule IDs and the order of rules and predicates; no other simplification.
+- With valid models the largest price is 450,000 cents, so the 1,000,000 output limit is tested directly.
+- A snapshot may hold a fifth field that the mapping leaves untouched.
+
+### Limitations
+- Evidence is in memory only; persistence is Phase 4. No route uses the new adapter yet, so it has **never run in a production bundle or on Vercel**.
+- Interception is not a sandbox; only the tested techniques are covered, and WebRTC and WebTransport are untested.
+- Domain-specific parts and onboarding limits: docs/16.
+
+### Open (blocks Phase 2)
+On Vercel: redirect blocking; browser and page cleanup after timeout; the same after cancellation; one run of the new adapter against a synthetic challenge. The diagnostic design needs owner approval before it is built.
+
+## Phase 2 hosted diagnostics: built and rehearsed locally (2026-11-28; run before the commit, not deployed)
+Owner approved the plan with the off-by-default target switch (not signed probes). **No hosted check has run.**
+- Web `POST /api/spike/adapter` (same `SPIKE_TOKEN` and paused-runs gate as the other diagnostic routes; actions `redirect`, `timeout`, `cancel`, `inspect`, `run`). Target `GET /api/diagnostics/{redirect,delay,sink}/{uuid}`, 404 unless `TARGET_DIAGNOSTICS=enabled`; fixed destination and 20 s delay; logs only kind and probe.
+- Owner verifier `pnpm verify:phase2` (and `--removed`). It creates the synthetic challenge itself, never prints the URL, and builds the field mapping from the visible labels; production code holds none.
+- The adapter now also reports pages opened and still open. Interruptions are timed from browser launch; the deadline case aborts with a `TimeoutError` reason, simulating a deadline signal.
+- This supersedes "no route uses the new adapter yet": it has now run in the **local** production bundle. It has still not run on Vercel.
+
+| Check (final code) | Result |
+|---|---|
+| frozen install, lint, typecheck, build | pass |
+| `test:unit` / `test:integration` | 381/381, 64/64 |
+| `verify:trace` (both browser routes) | pass, 271 files rebuilt and 4 Chromium archives each |
+| `test:e2e` | 109/109 browser tests, 13/13 Playwright, including the rehearsal: verifier 22 passed, 0 failed |
+| `verify:phase2 --removed` against both built apps with diagnostics off (run by hand) | 6/6 |
+| `audit --prod`, `secrets:test`, `secrets:tree`, `secrets:history`, whitespace checks | no known vulnerabilities; 15/15; 182 publishable files clean; history clean; env examples placeholder-only; clean |
+
+- **Local rehearsal timings (Windows, not Vercel):** redirect refused in 176 ms; navigation timeout 3159 ms; deadline 3091 ms; cancellation 3086 ms (one run). The adapter closed by itself on deadline and cancellation; after redirect and navigation timeout the caller's cleanup closed it, as designed.
+- **The browser process count has not run against a real Linux `/proc`:** Windows has none, so the rehearsal skipped it. Its parsing is unit tested with a fake process table.
+- **Found and fixed:** making the `/proc` path configurable caused Next.js file tracing to pack the web app's sources, tests and build metadata (73 files) into the adapter function. No env file was among the traced files. The paths are literal again, and `verify:trace` now fails on sources, tests, env files or build metadata in a browser route; it failed on the faulty build and passes on the fixed one. Nothing faulty was committed or deployed.
+
+2026-11-27, Windows 11, local only; run before the commit)
 The owner approved a local commit afterwards. No push or deployment approval.
 Built: `/editor` (three presets and custom bounded settings), `/challenge/{token}` quote form, `POST /api/challenges`, `POST /api/challenges/{token}/calculate`, a target-only pricing oracle (integer cents, BigInt rounding) and AES-256-GCM tokens (version, random IV and nonce, 24 h expiry, compact payload). No new dependencies. No web app source, script, lockfile or spike file changed; ESLint now forbids web imports of target code or the challenge fixtures.
 
@@ -223,7 +301,7 @@ Basis (docs/09): gateway alias, cost-header and capability smoke (owner-run, loc
 - Key expiry and remaining balance: not confirmed by the owner. docs/13 gives approximately 29 December 2026; confirm with the organizers before paid development.
 
 ## Release blockers (must all hold; none is satisfied)
-1. **Remove the diagnostic routes** `apps/web/app/api/spike/`, their gate (`parseSpikeEnv`, `spike-auth.ts`, `SPIKE_TOKEN`) and the tests that depend on them. Delete `SPIKE_TOKEN` from Vercel. Until then they stay disabled by default. The target `/spike` page and `/api/spike/calculate` were kept in Phase 1 (existing tests, `verify:g0` and the Phase 2 hosted browser checks need them); remove them with the rest.
+1. **Remove the diagnostic routes** `apps/web/app/api/spike/`, their gate (`parseSpikeEnv`, `spike-auth.ts`, `SPIKE_TOKEN`) and the tests that depend on them. Delete `SPIKE_TOKEN` from Vercel. Until then they stay disabled by default. **Phase 2 additions, same blocker:** web `app/api/spike/adapter/` and `src/server/infrastructure/browser/spike-adapter.ts` (with their output-tracing and `verify:trace` entries); target `app/api/diagnostics/` and `src/server/diagnostics.ts`; the `TARGET_DIAGNOSTICS` variable on the Vercel target project and in `.env.target.example`; `scripts/smoke/phase2.mjs`, `verify:phase2`, `e2e/phase2-diagnostics.spec.ts`, the setting in `playwright.config.ts`, and their tests. The target `/spike` page and `/api/spike/calculate` were kept in Phase 1 (existing tests, `verify:g0` and the Phase 2 hosted browser checks need them); remove them with the rest.
 2. **No public paid execution** (`RUNS_PAUSED=true`) until atomic cost reservation (with verified rates or approved call caps), settlement, lease fencing and reconciliation are implemented and tested, including against real Redis.
 
 ## Versions
@@ -249,4 +327,4 @@ Node 26.13.1 (`engines` 26.x; Vercel docs list 26.x as available and default, ch
 5. Gateway: exact aliases via `/models`, approved tiny smoke, usage/`max_tokens` behaviour, verified rates or approved call caps, remaining balance and key expiry.
 
 ## Next action
-Phase 1 is complete. The owner approved a local commit of these final records; pushing them needs separate approval (a push redeploys both apps). Do not start Phase 2 until the owner asks. Still deferred: hosted redirect blocking and cleanup after timeout/cancel (Phase 2), budgeted LiteLLM call from Vercel (Phase 3), run-route duration limit (Phase 4); before public paid use, cost reconciliation and tested atomic reservation, settlement, fencing and reconciliation; before paid development, confirm key expiry and balance; diagnostic route removal blocks release. Optional before Phase 3: run `pnpm smoke:gateway-info`.
+The owner approved a local commit. Pushing needs separate approval (a push redeploys both apps). Then: the owner sets `SPIKE_TOKEN` (web) and `TARGET_DIAGNOSTICS=enabled` (target), redeploys, runs `pnpm.cmd verify:phase2`; check target logs by probe ID only; the owner removes both variables and redeploys; `verify:phase2 --removed`; ask before committing the hosted evidence. If a hosted check cannot be completed, record the blocker and leave Phase 2 open. Do not start Phase 3. Notes for Phase 3: use the typed tools in `apps/web/src/server/application/experiment-tools.ts` and advertise only implemented tools; a budget-protected LiteLLM call from Vercel and atomic reservation are still required; confirm key expiry and balance before paid development; keep `RUNS_PAUSED` enabled.
