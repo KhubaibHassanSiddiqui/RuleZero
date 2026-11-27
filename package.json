@@ -1,0 +1,44 @@
+{
+  "name": "rulezero",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.23.0",
+  "engines": {
+    "node": "26.x"
+  },
+  "scripts": {
+    "prepare": "node scripts/security/install-hooks.mjs",
+    "dev": "pnpm --parallel --filter \"./apps/*\" dev",
+    "build": "pnpm --filter \"./apps/*\" build",
+    "lint": "eslint . --max-warnings 0",
+    "typecheck": "pnpm --filter \"./apps/*\" typecheck && tsc --noEmit -p tsconfig.json",
+    "test": "pnpm test:unit && pnpm test:integration",
+    "test:unit": "vitest run --project unit",
+    "test:integration": "vitest run --project integration",
+    "test:redis:live": "node --env-file=apps/web/.env.local node_modules/vitest/vitest.mjs run --project redis-live",
+    "test:e2e": "vitest run --project browser && playwright test",
+    "secrets:test": "node scripts/security/test-protection.mjs",
+    "secrets:tree": "node scripts/security/scan.mjs tree",
+    "secrets:staged": "node scripts/security/scan.mjs staged",
+    "secrets:history": "node scripts/security/scan.mjs history",
+    "smoke:models": "node --env-file=apps/web/.env.local scripts/smoke/models.mjs",
+    "smoke:gateway": "node --env-file=apps/web/.env.local scripts/smoke/gateway.mjs"
+  },
+  "devDependencies": {
+    "@eslint/js": "9.39.5",
+    "@next/eslint-plugin-next": "16.4.6",
+    "@playwright/test": "1.63.0",
+    "@types/ioredis-mock": "8.2.8",
+    "@types/node": "26.6.11",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "ajv": "8.20.0",
+    "ajv-formats": "3.0.1",
+    "eslint": "9.39.5",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "ioredis-mock": "8.13.1",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.74.0",
+    "vitest": "5.1.2"
+  }
+}

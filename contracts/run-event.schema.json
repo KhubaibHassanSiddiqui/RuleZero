@@ -1,0 +1,675 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://rulezero.example/contracts/run-event.schema.json",
+  "oneOf": [
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "runId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "timestamp": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "type": {
+          "const": "run_started"
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "mode": {
+              "enum": [
+                "ui",
+                "api"
+              ]
+            }
+          },
+          "required": [
+            "mode"
+          ]
+        }
+      },
+      "required": [
+        "runId",
+        "seq",
+        "timestamp",
+        "type",
+        "payload"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "runId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "timestamp": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "type": {
+          "const": "stage_changed"
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "status": {
+              "enum": [
+                "QUEUED",
+                "DISCOVERING",
+                "COLLECTING",
+                "INFERRING",
+                "CHALLENGING",
+                "VERIFYING",
+                "COMPLETE",
+                "PARTIAL",
+                "FAILED",
+                "CANCELLED"
+              ]
+            },
+            "round": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 3
+            }
+          },
+          "required": [
+            "status",
+            "round"
+          ]
+        }
+      },
+      "required": [
+        "runId",
+        "seq",
+        "timestamp",
+        "type",
+        "payload"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "runId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "timestamp": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "type": {
+          "const": "agent_decision"
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "role": {
+              "enum": [
+                "discovery",
+                "experiment",
+                "hypothesis",
+                "adversarial"
+              ]
+            },
+            "action": {
+              "enum": [
+                "select_mapping",
+                "unsupported",
+                "propose_batch",
+                "boundary_search",
+                "interaction_sweep",
+                "candidate_disagreement",
+                "propose_models",
+                "request_experiment",
+                "fit_formula"
+              ]
+            },
+            "summary": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "correlationId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "modelAlias": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            }
+          },
+          "required": [
+            "role",
+            "action",
+            "summary",
+            "correlationId",
+            "modelAlias"
+          ]
+        }
+      },
+      "required": [
+        "runId",
+        "seq",
+        "timestamp",
+        "type",
+        "payload"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "runId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "timestamp": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "type": {
+          "const": "experiment_result"
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "observation": {
+              "$ref": "observation.schema.json"
+            },
+            "correlationId": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "observation",
+            "correlationId"
+          ]
+        }
+      },
+      "required": [
+        "runId",
+        "seq",
+        "timestamp",
+        "type",
+        "payload"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "runId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "timestamp": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "type": {
+          "const": "candidate_scored"
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "candidateId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "model": {
+              "$ref": "rule-model.schema.json"
+            },
+            "matches": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "valid": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "totalResidualCents": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100000000
+            },
+            "complexity": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "evidenceIds": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "minItems": 0,
+              "maxItems": 70
+            }
+          },
+          "required": [
+            "candidateId",
+            "model",
+            "matches",
+            "valid",
+            "totalResidualCents",
+            "complexity",
+            "evidenceIds"
+          ]
+        }
+      },
+      "required": [
+        "runId",
+        "seq",
+        "timestamp",
+        "type",
+        "payload"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "runId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "timestamp": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "type": {
+          "const": "counterexample"
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "candidateId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "observationId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "predictedCents": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000000
+            },
+            "actualCents": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000000
+            }
+          },
+          "required": [
+            "candidateId",
+            "observationId",
+            "predictedCents",
+            "actualCents"
+          ]
+        }
+      },
+      "required": [
+        "runId",
+        "seq",
+        "timestamp",
+        "type",
+        "payload"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "runId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "timestamp": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "type": {
+          "const": "model_frozen"
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "modelHash": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            "model": {
+              "$ref": "rule-model.schema.json"
+            }
+          },
+          "required": [
+            "modelHash",
+            "model"
+          ]
+        }
+      },
+      "required": [
+        "runId",
+        "seq",
+        "timestamp",
+        "type",
+        "payload"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "runId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "timestamp": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "type": {
+          "const": "verification_progress"
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "summary": {
+              "$ref": "verification-summary.schema.json"
+            }
+          },
+          "required": [
+            "summary"
+          ]
+        }
+      },
+      "required": [
+        "runId",
+        "seq",
+        "timestamp",
+        "type",
+        "payload"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "runId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "timestamp": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "type": {
+          "const": "usage_updated"
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "calls": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 15
+            },
+            "inputTokens": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000000
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "outputTokens": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000000
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "totalTokens": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000000
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "costMicrousd": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000000000
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "costSource": {
+              "enum": [
+                "provider",
+                "estimated",
+                "unknown"
+              ]
+            }
+          },
+          "required": [
+            "calls",
+            "inputTokens",
+            "outputTokens",
+            "totalTokens",
+            "costMicrousd",
+            "costSource"
+          ]
+        }
+      },
+      "required": [
+        "runId",
+        "seq",
+        "timestamp",
+        "type",
+        "payload"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "runId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "timestamp": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "type": {
+          "const": "run_ended"
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "status": {
+              "enum": [
+                "COMPLETE",
+                "PARTIAL",
+                "FAILED",
+                "CANCELLED"
+              ]
+            },
+            "errorCode": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "status",
+            "errorCode"
+          ]
+        }
+      },
+      "required": [
+        "runId",
+        "seq",
+        "timestamp",
+        "type",
+        "payload"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "runId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "timestamp": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "type": {
+          "const": "warning"
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "code": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            },
+            "message": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 240
+            }
+          },
+          "required": [
+            "code",
+            "message"
+          ]
+        }
+      },
+      "required": [
+        "runId",
+        "seq",
+        "timestamp",
+        "type",
+        "payload"
+      ]
+    }
+  ]
+}

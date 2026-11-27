@@ -1,0 +1,57 @@
+{
+  "schemaVersion": 1,
+  "discountRules": [
+    {
+      "id": "gold",
+      "when": [
+        {
+          "field": "membership",
+          "op": "eq",
+          "value": "gold"
+        }
+      ],
+      "discountBps": 1000
+    },
+    {
+      "id": "bulk",
+      "when": [
+        {
+          "field": "amountCents",
+          "op": "gte",
+          "value": 15000
+        }
+      ],
+      "discountBps": 500
+    },
+    {
+      "id": "weekend",
+      "when": [
+        {
+          "field": "membership",
+          "op": "eq",
+          "value": "gold"
+        },
+        {
+          "field": "weekend",
+          "op": "eq",
+          "value": true
+        }
+      ],
+      "discountBps": 800
+    }
+  ],
+  "surchargeRules": [
+    {
+      "id": "international",
+      "when": [
+        {
+          "field": "region",
+          "op": "eq",
+          "value": "international"
+        }
+      ],
+      "surchargeCents": 500
+    }
+  ],
+  "discountCapBps": 2000
+}

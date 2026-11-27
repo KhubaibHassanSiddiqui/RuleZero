@@ -1,0 +1,146 @@
+# 15 | Phase 0 owner runbook
+
+Steps only the owner may perform. Never paste a secret into Claude Code, a command line, chat, a screenshot or a log.
+
+## Local commands
+
+| Command | Purpose | Network / cost |
+|---|---|---|
+| `pnpm install --frozen-lockfile` | install; also sets `core.hooksPath=.githooks` | npm only |
+| `pnpm dev` | web on 3000, target on 3001 | none until configured |
+| `pnpm lint` / `pnpm typecheck` / `pnpm test` / `pnpm build` | quality gates | none |
+| `pnpm exec playwright install chromium` | local test browser (once per Playwright version) | Playwright CDN |
+| `pnpm test:e2e` | browser and E2E tests; run `pnpm build` first; ports 3000/3001 must be free | localhost only |
+| `pnpm secrets:test` / `secrets:tree` / `secrets:history` | secret protection | none |
+| `pnpm test:redis:live` | admission probe on real Upstash, TTL keys under `rz:spike:` | your Redis quota |
+| `pnpm smoke:models` | `GET /models` | gateway, no completion |
+| `pnpm smoke:gateway haiku --confirm-paid` | one 16 output token completion | **paid** |
+
+Gitleaks is required: `winget install --id Gitleaks.Gitleaks --exact`. Hooks block if it is missing.
+
+## 1. First commit and push (after your approval)
+
+Review untracked files first. The hook files need the executable bit for non-Windows clones.
+
+```powershell
+git status --short --untracked-files=all
+```
+
+```powershell
+git add -A
+```
+
+```powershell
+git update-index --chmod=+x .githooks/pre-commit .githooks/pre-push
+```
+
+```powershell
+git diff --cached --stat
+```
+
+```powershell
+git commit -m "chore: initialize RuleZero foundation"
+```
+
+```powershell
+pnpm secrets:history
+```
+
+```powershell
+git remote get-url origin
+```
+
+```powershell
+git push -u origin main
+```
+
+Never use `--no-verify` or `git add -f`. If a scan fails, stop. If a real secret was exposed, rotate it and follow `docs/08-security.md`; deleting the file is not enough.
+
+### GitHub settings (manual)
+Repository **Settings → Code security** (may be labelled **Advanced Security**): enable **Secret scanning** and **Push protection**. Also enable your account-level push protection. Confirm both Actions workflows (`ci`, `secret-scan`) pass after the first push.
+
+## 2. Local environment
+
+Copy `.env.web.example` to `apps/web/.env.local` and `.env.target.example` to `apps/target/.env.local`, then fill them in your editor. Confirm both are ignored:
+
+```powershell
+git check-ignore apps/web/.env.local apps/target/.env.local
+```
+
+Generate each secret separately in a private terminal that Claude Code cannot read (`SESSION_SIGNING_SECRET`, `TARGET_CHALLENGE_KEY`, `SPIKE_TOKEN`):
+
+```powershell
+node -e "console.log(require('node:crypto').randomBytes(32).toString('base64'))"
+```
+
+## 3. Vercel (two projects, personal account)
+
+1. **Target**: import the repo, Root Directory `apps/target`, Next.js preset. Set `TARGET_CHALLENGE_KEY` and `TARGET_PUBLIC_ORIGIN` (stable production origin, no trailing slash; set after the first deploy, then redeploy). No gateway, Redis or session variables: health returns 503 if they are present.
+2. **Web**: import again, Root Directory `apps/web`. Keep "include files outside the root directory" enabled.
+3. Node 26.x comes from `engines`. Check the build log shows pnpm 12.23.0. If Vercel picks another pnpm, set `ENABLE_EXPERIMENTAL_COREPACK=1`. **Not yet verified on Vercel.**
+4. Confirm Fluid Compute is on. Hobby maximum duration is 300 s (docs checked 2026-11-27); confirm in your dashboard.
+5. Marketplace → Upstash Redis, connect to **web only**, if organizers permit it. Record the free quota. `KV_REST_API_URL` / `KV_REST_API_TOKEN` names are also accepted.
+6. Set the `.env.web.example` variables for Production with `RUNS_PAUSED=true` and `BUDGET_PHASE=development`. Do not set the gateway key on Preview.
+
+## 4. Deployed spike (zero model calls)
+
+Set `SPIKE_TOKEN` (32+ characters) on the web project and redeploy. Replace the host, then run in your own PowerShell. The token is typed at a masked prompt.
+
+```powershell
+$web = 'https://YOUR-WEB-PROJECT.vercel.app'
+```
+
+```powershell
+$auth = @{ authorization = "Bearer $(Read-Host -MaskInput 'SPIKE_TOKEN')" }
+```
+
+Browser: expect `ok: true`, `serverless: true`, five submissions (including the repeated 25), `editorBlocked` and `freshContextClean`. Run it once cold and again warm; record version and latencies.
+
+```powershell
+Invoke-RestMethod -Method Post -Uri "$web/api/spike/browser" -Headers $auth -TimeoutSec 120 | ConvertTo-Json -Depth 5
+```
+
+Redis atomicity (expect `passed: true`):
+
+```powershell
+$probe = Invoke-RestMethod -Method Post -Uri "$web/api/spike/redis" -Headers $auth -ContentType 'application/json' -Body '{"action":"probe"}'
+```
+
+```powershell
+$probe | ConvertTo-Json -Depth 5
+```
+
+Persistence from a separate invocation (expect `persistedCalls` 12; repeat after a redeploy within 10 minutes):
+
+```powershell
+Invoke-RestMethod -Method Post -Uri "$web/api/spike/redis" -Headers $auth -ContentType 'application/json' -Body (@{ action = 'read'; probeId = $probe.probeId } | ConvertTo-Json)
+```
+
+Also check: `/api/health` on both projects, and the function size in the build output. Then delete `SPIKE_TOKEN` and redeploy. Delete `apps/web/app/api/spike/` before public release.
+
+If Chromium fails, make one bounded fix attempt (`docs/14`), then decide on the labelled API-only fallback.
+
+## 5. Gateway smoke (approval required, in this order)
+
+```powershell
+pnpm smoke:models
+```
+
+If an alias is `MISSING`, stop and report the exact spelling shown. Do not substitute another model. If both are present, one paid Haiku call:
+
+```powershell
+pnpm smoke:gateway haiku --confirm-paid
+```
+
+Only if needed, one Sonnet call:
+
+```powershell
+pnpm smoke:gateway sonnet --confirm-paid
+```
+
+Record privately (not in Git): usage, any cost header, whether `max_tokens` was respected, remaining balance. Count these as imported development spend. Then choose:
+
+- **verified-price**: fill the four per-million rates and the three call caps.
+- **conservative-call-cap**: approve caps explicitly and set `BUDGET_ENFORCEMENT_MODE`.
+
+Note: the Phase 0 ledger reserves whatever cost it is given. The rate-based cost estimator is Phase 3 work, so no paid application run is possible or permitted yet.

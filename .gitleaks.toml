@@ -1,0 +1,40 @@
+# RuleZero secret scanning rules. Extends the Gitleaks defaults.
+# No allowlist on purpose: never allowlist a finding without owner review.
+title = "RuleZero secret rules"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "rulezero-litellm-key"
+description = "LiteLLM virtual or master key"
+regex = '''\bsk-[A-Za-z0-9_\-]{16,}'''
+keywords = ["sk-"]
+
+[[rules]]
+id = "rulezero-secret-assignment"
+description = "Non-empty value assigned to a RuleZero secret variable"
+regex = '''(?i)\b(?:LITELLM_API_KEY|LITELLM_MASTER_KEY|UPSTASH_REDIS_REST_TOKEN|KV_REST_API_TOKEN|KV_REST_API_READ_ONLY_TOKEN|SESSION_SIGNING_SECRET|TARGET_CHALLENGE_KEY|SPIKE_TOKEN|VERCEL_TOKEN|VERCEL_OIDC_TOKEN)\b["']?[ \t]*[:=][ \t]*["']?([A-Za-z0-9+/_\-=]{12,})'''
+secretGroup = 1
+# "." is excluded so member expressions such as `Buffer.alloc(...)` do not match; a long
+# dotted token (JWT) is still caught by its first segment. The entropy floor skips
+# repetitive placeholders.
+entropy = 3.0
+
+[[rules]]
+id = "rulezero-redis-url"
+description = "Redis connection URL with embedded password"
+regex = '''\brediss?://[^\s:/@"'`]*:[^\s@/"'`$<>{}]{6,}@[A-Za-z0-9.\-]+'''
+keywords = ["redis://", "rediss://"]
+
+[[rules]]
+id = "rulezero-vercel-token"
+description = "Vercel prefixed token"
+regex = '''\bvc[piark]_[A-Za-z0-9_\-]{24,}'''
+keywords = ["vcp_", "vci_", "vca_", "vcr_", "vck_"]
+
+[[rules]]
+id = "rulezero-vercel-legacy-token"
+description = "Unprefixed Vercel token next to a Vercel token name"
+regex = '''(?i)\bvercel[_\-. ]?(?:access[_\-. ]?)?token\b["']?[ \t]*[:=][ \t]*["']?([A-Za-z0-9]{24})\b'''
+secretGroup = 1

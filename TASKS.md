@@ -1,0 +1,46 @@
+# Implementation task tracker — v2 (Vercel + Claude Code)
+Read CLAUDE.md and PROMPT.md. Only check tasks with actual evidence. G0–G5 in docs/09-testing.md. 24h target; adjust scope, not security. Update IMPLEMENTATION_STATUS.md after each phase.
+
+## Phase 0 — foundation and hosted spike (3h)
+- [ ] P0.1 pnpm workspace, Next.js apps/web and apps/target, TS strict, Zod/contract validator, lint/test/build scripts, CI, server-only env validation, ignore secrets, fixed target form spike and health endpoints.
+  - Evidence: scaffold, validation, scripts, spike form and health pass locally (IMPLEMENTATION_STATUS.md). CI workflows are written but have not run, so unchecked.
+- [ ] P0.2 Public personal repo and two Vercel roots, production origins, Fluid Compute/maxDuration, Marketplace Redis permission/quota and atomic lease/budget prototype; production paused by default. Prove separate invocations see same durable state. No model until budget admission wired or explicit tiny tracked owner smoke.
+  - Evidence: admission scripts and gated diagnostic routes pass on an in-memory emulation only. No Vercel project or hosted Redis yet.
+- [ ] P0.3 Local `/models` and approved tiny live smoke, exact aliases/usage/caps, verified price or explicitly approved call-cap; configure dev/judging/total ledger. No real key in prompts. Actual Vercel Chromium launch and form click, bundle compatibility and cleanup. If blocked, bounded retry then explicit API-only fallback; G0.
+  - Evidence: owner smoke scripts written (not run); local Chromium form clicks pass. Gateway and Vercel Chromium unverified.
+
+## Phase 1 — synthetic target (2h)
+- [ ] P1.1 Independent oracle, editor with bounded configs, immutable AES-GCM challenge token, expiry/tamper tests, server-only key, no config leak. Three synthetic presets and custom config.
+- [ ] P1.2 Accessible target form and quote endpoint, pending/result completion signal, no side effects. Browser never editor; incognito target tests; G1.
+
+## Phase 2 — deterministic core (3h)
+- [ ] P2.1 RuleModel/contract parity, exact integer arithmetic and validation fixtures/negative tests.
+- [ ] P2.2 Browser port/allowlist, visible UI snapshot, locator mapping, experiment batch, cleanup/timeouts, actual observations; API fallback separate if needed.
+- [ ] P2.3 Dedupe, candidate scoring, optional boundary/disagreement, immutable evidence, real target integration test.
+
+## Phase 3 — agents (4h)
+- [ ] P3.1 Server-only LiteLLM adapter, model routing Haiku/Sonnet, max_tokens, structured decisions, sanitized usage, no auto retry; fake adapter tests and Redis pre-dispatch reservation already active for real calls.
+- [ ] P3.2 Discovery -> Experiment -> Hypothesis -> Adversarial -> revision with actual observations, bounded loops/deadline, cancellation; independent freeze and holdout core.
+- [ ] P3.3 One approved real run, log real counterexample/revision if found, actual metrics; G2. No more paid debugging until offline failure reproduced.
+
+## Phase 4 — durable backend (3h)
+- [ ] P4.1 Complete Redis repository/lease scripts, owner sessions, idempotency, global/phase accounting, stale recovery and cancellation race tests. No memory-based production quota.
+- [ ] P4.2 HTTP create/execute/GET/events/cancel/compare/export, held invocation, independent polling, error handling. No background worker.
+- [ ] P4.3 Holdout (fresh context, unseen, frozen hash), manual compare, JSON evidence export, actual independent score and failure cases; G3.
+
+## Phase 5 — premium frontend (4h)
+- [ ] P5.1 Landing/target setup, responsive shell, dark design tokens, accessible controls.
+- [ ] P5.2 Run progress, actual timeline with alias, evidence, model versions, usage, live state polling and reconnect.
+- [ ] P5.3 Verification and comparison, copy/export, partial/busy/error/cancelled states, 1440/1024/390 widths and keyboard QA; G4 UI.
+
+## Phase 6 — release hardening (3h)
+- [ ] P6.1 Negative security, lease/budget/rate limits, no secrets/hidden config, CI and both builds. Fix critical/high defects; G4.
+- [ ] P6.2 Production incognito full workflow, three fresh challenges if dev allowance permits, actual scorecard and rollback/redeploy check; G5. No invented benchmark. Budget safety overrides additional tests, document coverage shortfall.
+- [ ] P6.3 Reconcile spend, switch production to judging with approved cap, verify public repository and stable URL; record commit and known limitations.
+
+## Phase 7 — judging (2h)
+- [ ] P7.1 Final self-serve blind challenge and fresh manual comparison, actual balance check; review release gate, optional real labeled replay.
+- [ ] P7.2 Prepare <=600-character summary and 30-second pitch, submit GitHub + Vercel production URL, keep available through judging; key expiry approximately 29 Dec.
+- [ ] P7.3 If all P0 passed and spare time/budget, behavioral diff (no extra paid calls if comparing saved evidence); otherwise future roadmap.
+
+Stretch only: second workflow, fair equal-budget baseline benchmark, downloadable source tests, production enterprise connectors. No arbitrary sites or CAPTCHA bypass.

@@ -1,0 +1,3 @@
+#!/bin/sh
+# Blocks the commit when secret scanning fails. Do not bypass.
+exec node "$(git rev-parse --show-toplevel)/scripts/security/scan.mjs" staged

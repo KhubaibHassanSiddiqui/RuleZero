@@ -1,0 +1,74 @@
+[
+  {
+    "input": {
+      "amountCents": 10000,
+      "membership": "standard",
+      "region": "domestic",
+      "weekend": false
+    },
+    "expectedCents": 10000
+  },
+  {
+    "input": {
+      "amountCents": 14900,
+      "membership": "gold",
+      "region": "domestic",
+      "weekend": false
+    },
+    "expectedCents": 13410
+  },
+  {
+    "input": {
+      "amountCents": 15000,
+      "membership": "gold",
+      "region": "domestic",
+      "weekend": false
+    },
+    "expectedCents": 12750
+  },
+  {
+    "input": {
+      "amountCents": 20000,
+      "membership": "gold",
+      "region": "domestic",
+      "weekend": true
+    },
+    "expectedCents": 16000
+  },
+  {
+    "input": {
+      "amountCents": 20000,
+      "membership": "gold",
+      "region": "international",
+      "weekend": true
+    },
+    "expectedCents": 16500
+  },
+  {
+    "input": {
+      "amountCents": 20000,
+      "membership": "standard",
+      "region": "international",
+      "weekend": false
+    },
+    "expectedCents": 19500
+  },
+  {
+    "input": {
+      "amountCents": 100,
+      "membership": "gold",
+      "region": "domestic",
+      "weekend": true
+    },
+    "expectedCents": 82
+  },
+  {
+    "input": {
+      "amountCents": 50000,
+      "membership": "standard",
+      "region": "domestic",
+      "weekend": true
+    },
+    "expectedCents": 47500
+  }
+]

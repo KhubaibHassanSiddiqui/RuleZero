@@ -1,0 +1,297 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://rulezero.example/contracts/rule-model.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "discountRules": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,31}$"
+          },
+          "when": {
+            "type": "array",
+            "items": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "field": {
+                      "const": "amountCents"
+                    },
+                    "op": {
+                      "enum": [
+                        "eq",
+                        "gte",
+                        "lte",
+                        "gt",
+                        "lt"
+                      ]
+                    },
+                    "value": {
+                      "type": "integer",
+                      "minimum": 100,
+                      "maximum": 50000
+                    }
+                  },
+                  "required": [
+                    "field",
+                    "op",
+                    "value"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "field": {
+                      "const": "membership"
+                    },
+                    "op": {
+                      "enum": [
+                        "eq"
+                      ]
+                    },
+                    "value": {
+                      "enum": [
+                        "standard",
+                        "gold"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "field",
+                    "op",
+                    "value"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "field": {
+                      "const": "region"
+                    },
+                    "op": {
+                      "enum": [
+                        "eq"
+                      ]
+                    },
+                    "value": {
+                      "enum": [
+                        "domestic",
+                        "international"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "field",
+                    "op",
+                    "value"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "field": {
+                      "const": "weekend"
+                    },
+                    "op": {
+                      "enum": [
+                        "eq"
+                      ]
+                    },
+                    "value": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "field",
+                    "op",
+                    "value"
+                  ]
+                }
+              ]
+            },
+            "minItems": 0,
+            "maxItems": 4
+          },
+          "discountBps": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10000
+          }
+        },
+        "required": [
+          "id",
+          "when",
+          "discountBps"
+        ]
+      },
+      "minItems": 0,
+      "maxItems": 8
+    },
+    "surchargeRules": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,31}$"
+          },
+          "when": {
+            "type": "array",
+            "items": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "field": {
+                      "const": "amountCents"
+                    },
+                    "op": {
+                      "enum": [
+                        "eq",
+                        "gte",
+                        "lte",
+                        "gt",
+                        "lt"
+                      ]
+                    },
+                    "value": {
+                      "type": "integer",
+                      "minimum": 100,
+                      "maximum": 50000
+                    }
+                  },
+                  "required": [
+                    "field",
+                    "op",
+                    "value"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "field": {
+                      "const": "membership"
+                    },
+                    "op": {
+                      "enum": [
+                        "eq"
+                      ]
+                    },
+                    "value": {
+                      "enum": [
+                        "standard",
+                        "gold"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "field",
+                    "op",
+                    "value"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "field": {
+                      "const": "region"
+                    },
+                    "op": {
+                      "enum": [
+                        "eq"
+                      ]
+                    },
+                    "value": {
+                      "enum": [
+                        "domestic",
+                        "international"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "field",
+                    "op",
+                    "value"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "field": {
+                      "const": "weekend"
+                    },
+                    "op": {
+                      "enum": [
+                        "eq"
+                      ]
+                    },
+                    "value": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "field",
+                    "op",
+                    "value"
+                  ]
+                }
+              ]
+            },
+            "minItems": 0,
+            "maxItems": 4
+          },
+          "surchargeCents": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100000
+          }
+        },
+        "required": [
+          "id",
+          "when",
+          "surchargeCents"
+        ]
+      },
+      "minItems": 0,
+      "maxItems": 4
+    },
+    "discountCapBps": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "discountRules",
+    "surchargeRules",
+    "discountCapBps"
+  ]
+}

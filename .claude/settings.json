@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "disableBypassPermissionsMode": "disable",
+    "deny": [
+      "Read(**/.env)",
+      "Read(**/.env.local)",
+      "Read(**/.env.*.local)",
+      "Read(**/.env.development)",
+      "Read(**/.env.preview)",
+      "Read(**/.env.production)",
+      "Read(**/*.pem)",
+      "Read(**/*.key)",
+      "Read(**/.auth/**)",
+      "Read(**/.vercel/**)",
+      "Read(~/.ssh/**)",
+      "Read(~/.aws/**)",
+      "Edit(**/.env)",
+      "Edit(**/.env.local)",
+      "Edit(**/.env.*.local)",
+      "Edit(**/.env.production)",
+      "Bash(git commit --no-verify:*)",
+      "Bash(git push --no-verify:*)",
+      "Bash(git push --force:*)",
+      "Bash(git add -f:*)",
+      "Bash(git add --force:*)",
+      "Bash(printenv:*)",
+      "Bash(vercel env pull:*)",
+      "PowerShell(git commit --no-verify:*)",
+      "PowerShell(git push --no-verify:*)",
+      "PowerShell(git push --force:*)",
+      "PowerShell(git add -f:*)",
+      "PowerShell(git add --force:*)",
+      "PowerShell(vercel env pull:*)"
+    ],
+    "ask": [
+      "Bash(git push:*)",
+      "Bash(git commit:*)",
+      "Bash(git config:*)",
+      "Bash(vercel:*)",
+      "Bash(pnpm smoke:*)",
+      "Bash(pnpm test:redis:live:*)",
+      "PowerShell(git push:*)",
+      "PowerShell(git commit:*)",
+      "PowerShell(git config:*)",
+      "PowerShell(vercel:*)",
+      "PowerShell(pnpm smoke:*)",
+      "PowerShell(pnpm test:redis:live:*)"
+    ]
+  }
+}

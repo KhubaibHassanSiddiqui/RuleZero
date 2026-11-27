@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://rulezero.example/contracts/start-run.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "targetUrl": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512,
+      "format": "uri"
+    },
+    "mode": {
+      "enum": [
+        "ui",
+        "api"
+      ]
+    }
+  },
+  "required": [
+    "targetUrl",
+    "mode"
+  ]
+}

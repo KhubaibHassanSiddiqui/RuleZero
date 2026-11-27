@@ -1,0 +1,16 @@
+# 11 | Commercial positioning and roadmap
+
+## First buyer and product wedge
+Start as a modernization accelerator for SSI and similar consultancies, not a general AI test platform. The first workflow is deterministic quote/calculation logic where hidden conditions make rewrite acceptance costly. Deliverables: observed interface map, executable rule model, reproducible test cases, uncertainty/evidence report. Sell a human-reviewed discovery assessment, then migration work and verification. For fixed-price work, less discovery effort can improve margin; for time-and-materials, faster work may reduce billed hours unless capacity is redeployed or pricing changes. Treat this as a business hypothesis, not guaranteed benefit.
+
+## Differentiation to demonstrate, not assert
+Black-box behavior inference and counterexample-guided synthesis are established; competitors/research include Publicis Sapient Slingshot, BlackBoxToBlueprint, RESTler and agentic testing platforms. Do not claim first-ever, lack of competing features or automatic superiority. The proposed wedge is a blind UI-only workflow, auditable competing rule candidates, actual counterexamples and a portable executable model with independent holdout. Behavioral diff is a recurring-value extension. Benchmark against equal-budget conventional exploration/single agent; a win is measured, not assumed. Check current competitor features before external sales.
+
+## Product evolution
+- P0: controlled pricing UI, evidence/model/test JSON, live public demo. No paid customers or savings yet.
+- P1: reusable form adapter, second domain, semantic diff of frozen versions, regression replay/export, fair benchmark. Demonstrate repeatability and analyst review.
+- P2 pilot: client-approved staging/local runner, scoped access and auth, private tenant storage, encrypted secrets, audit trail, human approval, domain-specific model grammars, configurable data retention, budget controls, support and contracts. Validate rights to examine and recreate client software. Include stateful and nondeterministic limitations.
+- P3: continuous version monitoring, release gates, scheduled regression, multi-tenant billing, connector marketplace, enterprise private deployment, policy controls, language exports. Never promise arbitrary application reconstruction or full equivalence.
+
+## Revenue hypotheses and validation
+Offer fixed-fee assessment ($3k–15k hypothesis), migration project billing, per-application/team subscription ($99–499/month hypothesis for small teams), enterprise annual license/private deployment and paid integrations. Prices are not validated and depend on market, risk, support and data access. Validate with 3–5 SSI stakeholders and potential clients; ask about last actual project, discovery hours/cost, blockers, acceptance criteria, willingness to pay, security requirements. Pilot on synthetic then approved staging. Measure engineer hours before/after, verified rule coverage, regression defects found, runtime, model/browser costs, human review time and false positives. Include hosting, support, acquisition, privacy/security and maintenance in unit economics; do not equate revenue with profit. Avoid performance claims until measured. A useful pilot goal is repeatable measurable cost or risk improvement on a representative workflow.

@@ -1,0 +1,123 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://rulezero.example/contracts/verification-summary.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "attempted": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 30
+    },
+    "valid": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 30
+    },
+    "passed": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 30
+    },
+    "failed": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 30
+    },
+    "targetErrors": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 30
+    },
+    "accuracy": {
+      "anyOf": [
+        {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "maeCents": {
+      "anyOf": [
+        {
+          "type": "number",
+          "minimum": 0
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "maxErrorCents": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "coverage": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "categoryCombinations": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 8
+        },
+        "minAmountCents": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 100,
+              "maximum": 50000
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "maxAmountCents": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 100,
+              "maximum": 50000
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "categoryCombinations",
+        "minAmountCents",
+        "maxAmountCents"
+      ]
+    },
+    "sufficientEvidence": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "attempted",
+    "valid",
+    "passed",
+    "failed",
+    "targetErrors",
+    "accuracy",
+    "maeCents",
+    "maxErrorCents",
+    "coverage",
+    "sufficientEvidence"
+  ]
+}

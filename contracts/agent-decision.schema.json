@@ -1,0 +1,447 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://rulezero.example/contracts/agent-decision.schema.json",
+  "oneOf": [
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "role": {
+          "enum": [
+            "discovery"
+          ]
+        },
+        "action": {
+          "const": "select_mapping"
+        },
+        "purpose": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "args": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "mapping": {
+              "$ref": "workflow-mapping.schema.json"
+            }
+          },
+          "required": [
+            "mapping"
+          ]
+        }
+      },
+      "required": [
+        "role",
+        "action",
+        "purpose",
+        "args"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "role": {
+          "enum": [
+            "discovery",
+            "experiment",
+            "hypothesis",
+            "adversarial"
+          ]
+        },
+        "action": {
+          "const": "unsupported"
+        },
+        "purpose": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "args": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "reason": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          "required": [
+            "reason"
+          ]
+        }
+      },
+      "required": [
+        "role",
+        "action",
+        "purpose",
+        "args"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "role": {
+          "enum": [
+            "experiment",
+            "adversarial"
+          ]
+        },
+        "action": {
+          "const": "propose_batch"
+        },
+        "purpose": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "args": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "inputs": {
+              "type": "array",
+              "items": {
+                "$ref": "experiment-input.schema.json"
+              },
+              "minItems": 1,
+              "maxItems": 12
+            }
+          },
+          "required": [
+            "inputs"
+          ]
+        }
+      },
+      "required": [
+        "role",
+        "action",
+        "purpose",
+        "args"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "role": {
+          "enum": [
+            "experiment",
+            "adversarial"
+          ]
+        },
+        "action": {
+          "const": "boundary_search"
+        },
+        "purpose": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "args": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "lowAmountCents": {
+              "type": "integer",
+              "minimum": 100,
+              "maximum": 50000,
+              "multipleOf": 100
+            },
+            "highAmountCents": {
+              "type": "integer",
+              "minimum": 100,
+              "maximum": 50000,
+              "multipleOf": 100
+            },
+            "membership": {
+              "enum": [
+                "standard",
+                "gold"
+              ]
+            },
+            "region": {
+              "enum": [
+                "domestic",
+                "international"
+              ]
+            },
+            "weekend": {
+              "type": "boolean"
+            },
+            "predicate": {
+              "enum": [
+                "discount_rate_change",
+                "candidate_residual_change"
+              ]
+            }
+          },
+          "required": [
+            "lowAmountCents",
+            "highAmountCents",
+            "membership",
+            "region",
+            "weekend",
+            "predicate"
+          ]
+        }
+      },
+      "required": [
+        "role",
+        "action",
+        "purpose",
+        "args"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "role": {
+          "enum": [
+            "experiment"
+          ]
+        },
+        "action": {
+          "const": "interaction_sweep"
+        },
+        "purpose": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "args": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "amountCents": {
+              "type": "integer",
+              "minimum": 100,
+              "maximum": 50000,
+              "multipleOf": 100
+            }
+          },
+          "required": [
+            "amountCents"
+          ]
+        }
+      },
+      "required": [
+        "role",
+        "action",
+        "purpose",
+        "args"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "role": {
+          "enum": [
+            "adversarial"
+          ]
+        },
+        "action": {
+          "const": "candidate_disagreement"
+        },
+        "purpose": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "args": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "candidateIds": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "minItems": 2,
+              "maxItems": 3
+            },
+            "maxInputs": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 12
+            }
+          },
+          "required": [
+            "candidateIds",
+            "maxInputs"
+          ]
+        }
+      },
+      "required": [
+        "role",
+        "action",
+        "purpose",
+        "args"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "role": {
+          "enum": [
+            "hypothesis"
+          ]
+        },
+        "action": {
+          "const": "propose_models"
+        },
+        "purpose": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "args": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "candidates": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "model": {
+                    "$ref": "rule-model.schema.json"
+                  },
+                  "evidenceIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "minItems": 1,
+                    "maxItems": 70
+                  },
+                  "limitations": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    },
+                    "minItems": 0,
+                    "maxItems": 8
+                  }
+                },
+                "required": [
+                  "model",
+                  "evidenceIds",
+                  "limitations"
+                ]
+              },
+              "minItems": 1,
+              "maxItems": 3
+            }
+          },
+          "required": [
+            "candidates"
+          ]
+        }
+      },
+      "required": [
+        "role",
+        "action",
+        "purpose",
+        "args"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "role": {
+          "enum": [
+            "hypothesis"
+          ]
+        },
+        "action": {
+          "const": "request_experiment"
+        },
+        "purpose": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "args": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "inputs": {
+              "type": "array",
+              "items": {
+                "$ref": "experiment-input.schema.json"
+              },
+              "minItems": 1,
+              "maxItems": 12
+            }
+          },
+          "required": [
+            "inputs"
+          ]
+        }
+      },
+      "required": [
+        "role",
+        "action",
+        "purpose",
+        "args"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "role": {
+          "enum": [
+            "hypothesis"
+          ]
+        },
+        "action": {
+          "const": "fit_formula"
+        },
+        "purpose": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "args": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "evidenceIds": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "minItems": 2,
+              "maxItems": 70
+            }
+          },
+          "required": [
+            "evidenceIds"
+          ]
+        }
+      },
+      "required": [
+        "role",
+        "action",
+        "purpose",
+        "args"
+      ]
+    }
+  ]
+}

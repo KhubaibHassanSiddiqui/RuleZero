@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://rulezero.example/contracts/experiment-input.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "amountCents": {
+      "type": "integer",
+      "minimum": 100,
+      "maximum": 50000,
+      "multipleOf": 100
+    },
+    "membership": {
+      "enum": [
+        "standard",
+        "gold"
+      ]
+    },
+    "region": {
+      "enum": [
+        "domestic",
+        "international"
+      ]
+    },
+    "weekend": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "amountCents",
+    "membership",
+    "region",
+    "weekend"
+  ]
+}

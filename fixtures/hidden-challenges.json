@@ -1,0 +1,32 @@
+[
+  {
+    "name": "threshold-and-cap",
+    "goldDiscountBps": 1000,
+    "bulkThresholdCents": 15000,
+    "bulkDiscountBps": 500,
+    "weekendGoldBonusBps": 800,
+    "internationalSurchargeCents": 500,
+    "internationalExcludesDiscounts": false,
+    "discountCapBps": 2000
+  },
+  {
+    "name": "regional-exception",
+    "goldDiscountBps": 1200,
+    "bulkThresholdCents": 23000,
+    "bulkDiscountBps": 700,
+    "weekendGoldBonusBps": 300,
+    "internationalSurchargeCents": 1200,
+    "internationalExcludesDiscounts": true,
+    "discountCapBps": null
+  },
+  {
+    "name": "different-boundary",
+    "goldDiscountBps": 500,
+    "bulkThresholdCents": 31700,
+    "bulkDiscountBps": 1100,
+    "weekendGoldBonusBps": 900,
+    "internationalSurchargeCents": 0,
+    "internationalExcludesDiscounts": false,
+    "discountCapBps": 1800
+  }
+]

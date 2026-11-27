@@ -1,0 +1,8 @@
+{
+  "$comment": "Exact push URLs allowed by the pre-push hook. Personal repository only. Review any change.",
+  "urls": [
+    "https://github.com/KhubaibHassanSiddiqui/RuleZero.git",
+    "https://github.com/KhubaibHassanSiddiqui/RuleZero",
+    "git@github.com:KhubaibHassanSiddiqui/RuleZero.git"
+  ]
+}
