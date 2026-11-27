@@ -82,14 +82,23 @@ Set `SPIKE_TOKEN` (32+ characters) on the web project and redeploy. Replace the 
 $web = 'https://YOUR-WEB-PROJECT.vercel.app'
 ```
 
+These commands work in Windows PowerShell 5.1 and PowerShell 7.
+
 ```powershell
-$auth = @{ authorization = "Bearer $(Read-Host -MaskInput 'SPIKE_TOKEN')" }
+$secure = Read-Host 'SPIKE_TOKEN' -AsSecureString
+$auth = @{ authorization = "Bearer " + [System.Net.NetworkCredential]::new('', $secure).Password }
+Remove-Variable secure
 ```
 
 Browser: expect `ok: true`, `serverless: true`, five submissions (including the repeated 25), `editorBlocked` and `freshContextClean`. Run it once cold and again warm; record version and latencies.
 
 ```powershell
-Invoke-RestMethod -Method Post -Uri "$web/api/spike/browser" -Headers $auth -TimeoutSec 120 | ConvertTo-Json -Depth 5
+try {
+  Invoke-RestMethod -Method Post -Uri "$web/api/spike/browser" -Headers $auth -TimeoutSec 120 | ConvertTo-Json -Depth 5
+} catch {
+  "HTTP status: $([int]$_.Exception.Response.StatusCode)"
+  $_.ErrorDetails.Message
+}
 ```
 
 Redis atomicity (expect `passed: true`):

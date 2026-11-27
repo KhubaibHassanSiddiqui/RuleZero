@@ -16,9 +16,14 @@ const config: NextConfig = {
   outputFileTracingRoot: repoRoot,
   turbopack: { root: repoRoot },
   serverExternalPackages: ['@sparticuz/chromium', 'playwright-core'],
-  // The Chromium archives are read at run time, so tracing cannot discover them.
+  // Files read at run time, which tracing cannot discover: the Chromium archives, and
+  // playwright-core data such as browsers.json. Verified by scripts/verify-serverless-trace.mjs.
+  // Any later route that launches a browser needs the same entries.
   outputFileTracingIncludes: {
-    '/api/spike/browser': ['../../node_modules/.pnpm/@sparticuz+chromium@153.0.0*/node_modules/@sparticuz/chromium/bin/**'],
+    '/api/spike/browser': [
+      '../../node_modules/.pnpm/@sparticuz+chromium@153.0.0*/node_modules/@sparticuz/chromium/bin/**',
+      '../../node_modules/.pnpm/playwright-core@1.63.0/node_modules/playwright-core/**',
+    ],
   },
   headers: () => Promise.resolve([{ source: '/:path*', headers: securityHeaders }]),
 };

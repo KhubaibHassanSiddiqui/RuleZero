@@ -56,8 +56,15 @@ Do not mark items done from planned work. No credentials, plaintext judge challe
 - `/spike`: owner saw $25 for input 25; two direct API requests returned 2500 cents; page loads without redirect. No hosted browser automation yet.
 
 ## Launch diagnostics (commit and push approved 2026-11-27)
+- Pushed as `d3ddf4a`. `secret-scan` run 46011580416 and `ci` run 46011580387 succeeded; GitHub commit status "Vercel: Deployment has completed"; target health 200 afterwards.
 - The browser spike report and log now include `nodeVersion`, `instanceRun` (1 = first run in that instance), `launchMs` (null if never launched) and the error class name only, to measure cold/warm launches and diagnose the earlier timeout. Cause of that timeout is still unknown.
 - Checks: lint, typecheck, unit 76/76, integration 13/13, build, 3/3 browser tests, 5/5 E2E (local report: Node 26.13.1, launch 68 ms), tree scan 110 files clean.
+
+## Hosted web, Chromium attempt 1 (2026-11-27): FAILED
+- Owner deployed https://rulezero-web.vercel.app. The browser route failed to load: `Cannot find module .../playwright-core@1.63.0/node_modules/playwright-core/browsers.json`. Chromium never launched. This is unrelated to the earlier local launch timeout.
+- Reproduced locally with the new `pnpm verify:trace` (rebuilds only the traced files and loads both browser packages through the build aliases). The Phase 0 bundle-size check had not tested loadability.
+- Fix (one bounded attempt, docs/14): trace the whole `playwright-core` package for `/api/spike/browser`; `verify:trace` added to CI. Any later browser route needs the same entries.
+- Local after fix: lint, typecheck, unit 76/76, integration 13/13, build, trace check pass, browser 3/3, E2E 5/5, tree scan clean; traced size 81.5 MB (Windows build). **Not yet verified on Vercel** at commit time. Commit and push approved 2026-11-27.
 
 ## Release blockers (must all hold; none is satisfied)
 1. **Remove the diagnostic routes** `apps/web/app/api/spike/`, their gate (`parseSpikeEnv`, `spike-auth.ts`, `SPIKE_TOKEN`) and the tests that depend on them. Delete `SPIKE_TOKEN` from Vercel. Until then they stay disabled by default. Decide the fate of the target `/spike` page when Phase 1 replaces it.
@@ -86,4 +93,4 @@ Node 26.13.1 (`engines` 26.x; Vercel docs list 26.x as available and default, ch
 5. Gateway: exact aliases via `/models`, approved tiny smoke, usage/`max_tokens` behaviour, verified rates or approved call caps, remaining balance and key expiry.
 
 ## Next action
-Confirm CI for the launch diagnostics commit, then provision Redis and deploy the web project. Complete the blockers and pass G0 (or choose the labelled API-only fallback under docs/14). Phase 1 has no gateway or Redis dependency and can start once the owner accepts that G0 is still open.
+Deploy the web project for the Chromium spike (needs no Redis or gateway key), then provision Redis. Complete the blockers and pass G0 (or choose the labelled API-only fallback under docs/14). Phase 1 has no gateway or Redis dependency and can start once the owner accepts that G0 is still open.
