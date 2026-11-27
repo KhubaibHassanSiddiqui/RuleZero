@@ -2,8 +2,8 @@
 Read CLAUDE.md and PROMPT.md. Only check tasks with actual evidence. G0–G5 in docs/09-testing.md. 24h target; adjust scope, not security. Update IMPLEMENTATION_STATUS.md after each phase.
 
 ## Phase 0 — foundation and hosted spike (3h)
-- [ ] P0.1 pnpm workspace, Next.js apps/web and apps/target, TS strict, Zod/contract validator, lint/test/build scripts, CI, server-only env validation, ignore secrets, fixed target form spike and health endpoints.
-  - Evidence: scaffold, validation, scripts, spike form and health pass locally (IMPLEMENTATION_STATUS.md). CI workflows are written but have not run, so unchecked.
+- [x] P0.1 pnpm workspace, Next.js apps/web and apps/target, TS strict, Zod/contract validator, lint/test/build scripts, CI, server-only env validation, ignore secrets, fixed target form spike and health endpoints.
+  - Evidence: local gate plus green `ci` and `secret-scan` runs on `330232d` (IMPLEMENTATION_STATUS.md). Hosted checks belong to P0.2/P0.3.
 - [ ] P0.2 Public personal repo and two Vercel roots, production origins, Fluid Compute/maxDuration, Marketplace Redis permission/quota and atomic lease/budget prototype; production paused by default. Prove separate invocations see same durable state. No model until budget admission wired or explicit tiny tracked owner smoke.
   - Evidence: admission scripts and gated diagnostic routes pass on an in-memory emulation only. No Vercel project or hosted Redis yet.
 - [ ] P0.3 Local `/models` and approved tiny live smoke, exact aliases/usage/caps, verified price or explicitly approved call-cap; configure dev/judging/total ledger. No real key in prompts. Actual Vercel Chromium launch and form click, bundle compatibility and cleanup. If blocked, bounded retry then explicit API-only fallback; G0.

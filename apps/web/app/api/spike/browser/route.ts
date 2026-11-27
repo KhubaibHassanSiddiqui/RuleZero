@@ -17,6 +17,16 @@ export async function POST(request: Request): Promise<Response> {
   }
   const signal = AbortSignal.any([request.signal, AbortSignal.timeout(SPIKE_DEADLINE_MS)]);
   const report = await runBrowserSpike(spike.targetOrigin, signal);
-  console.log(JSON.stringify({ event: 'browser_spike', ok: report.ok, totalMs: report.totalMs }));
+  console.log(
+    JSON.stringify({
+      event: 'browser_spike',
+      ok: report.ok,
+      nodeVersion: report.nodeVersion,
+      instanceRun: report.instanceRun,
+      launchMs: report.launchMs,
+      totalMs: report.totalMs,
+      ...(report.ok ? {} : { code: report.code, stage: report.stage, errorName: report.errorName }),
+    }),
+  );
   return Response.json(report, { status: report.ok ? 200 : 502, headers: { 'cache-control': 'no-store' } });
 }

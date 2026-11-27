@@ -18,10 +18,25 @@ export interface SpikeSubmission {
   durationMs: number;
 }
 
-export type SpikeReport =
+/** Runtime facts for the hosted gate. `instanceRun` 1 means first spike in this instance (cold). */
+export interface SpikeRuntime {
+  serverless: boolean;
+  nodeVersion: string;
+  instanceRun: number;
+}
+
+let runsInThisInstance = 0;
+
+const ERROR_NAME = /^[A-Za-z]{1,40}$/;
+
+/** Only the error class name: messages can carry paths or launch arguments. */
+const errorName = (error: unknown): string =>
+  error instanceof Error && ERROR_NAME.test(error.name) ? error.name : 'Unknown';
+
+export type SpikeReport = SpikeRuntime &
+  (
   | {
       ok: true;
-      serverless: boolean;
       browserVersion: string;
       launchMs: number;
       totalMs: number;
@@ -29,7 +44,16 @@ export type SpikeReport =
       editorBlocked: boolean;
       freshContextClean: boolean;
     }
-  | { ok: false; serverless: boolean; code: SpikeFailure; stage: string; totalMs: number };
+  | {
+      ok: false;
+      code: SpikeFailure;
+      stage: string;
+      /** null when the browser never launched. */
+      launchMs: number | null;
+      errorName: string | null;
+      totalMs: number;
+    }
+  );
 
 async function guardedContext(browser: Browser, origin: string): Promise<BrowserContext> {
   const context = await browser.newContext({ serviceWorkers: 'block', acceptDownloads: false });
@@ -69,18 +93,32 @@ async function openSpikePage(context: BrowserContext, origin: string): Promise<P
 
 export async function runBrowserSpike(targetOrigin: string, signal: AbortSignal): Promise<SpikeReport> {
   const startedAt = Date.now();
-  const serverless = isServerless();
+  runsInThisInstance += 1;
+  const runtime: SpikeRuntime = {
+    serverless: isServerless(),
+    nodeVersion: process.versions.node,
+    instanceRun: runsInThisInstance,
+  };
+  let launchMs: number | null = null;
   let stage = 'launch';
   let browser: Browser | undefined;
   const closeOnAbort = () => void browser?.close().catch(() => undefined);
-  const failed = (code: SpikeFailure): SpikeReport => ({ ok: false, serverless, code, stage, totalMs: Date.now() - startedAt });
+  const failed = (code: SpikeFailure, error?: unknown): SpikeReport => ({
+    ...runtime,
+    ok: false,
+    code,
+    stage,
+    launchMs,
+    errorName: error === undefined ? null : errorName(error),
+    totalMs: Date.now() - startedAt,
+  });
 
   try {
     signal.throwIfAborted();
     browser = await launchBrowser();
     signal.addEventListener('abort', closeOnAbort, { once: true });
     signal.throwIfAborted();
-    const launchMs = Date.now() - startedAt;
+    launchMs = Date.now() - startedAt;
 
     stage = 'open';
     const context = await guardedContext(browser, targetOrigin);
@@ -117,8 +155,8 @@ export async function runBrowserSpike(targetOrigin: string, signal: AbortSignal)
 
     if (!editorBlocked || !freshContextClean) return failed('TARGET_UNSUPPORTED');
     return {
+      ...runtime,
       ok: true,
-      serverless,
       browserVersion: browser.version(),
       launchMs,
       totalMs: Date.now() - startedAt,
@@ -127,9 +165,9 @@ export async function runBrowserSpike(targetOrigin: string, signal: AbortSignal)
       freshContextClean,
     };
   } catch (error) {
-    if (signal.aborted) return failed('CANCELLED');
-    if (stage === 'launch') return failed('LAUNCH_FAILED');
-    return failed(error instanceof Error && error.name === 'TimeoutError' ? 'TARGET_TIMEOUT' : 'TARGET_BLOCKED');
+    if (signal.aborted) return failed('CANCELLED', error);
+    if (stage === 'launch') return failed('LAUNCH_FAILED', error);
+    return failed(errorName(error) === 'TimeoutError' ? 'TARGET_TIMEOUT' : 'TARGET_BLOCKED', error);
   } finally {
     signal.removeEventListener('abort', closeOnAbort);
     await browser?.close().catch(() => undefined);
