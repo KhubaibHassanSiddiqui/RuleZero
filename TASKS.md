@@ -11,9 +11,9 @@ Read CLAUDE.md and PROMPT.md. Only check tasks with actual evidence. G0–G5 in 
 
 ## Phase 1 — synthetic target (2h)
 - [x] P1.1 Independent oracle, editor with bounded configs, immutable AES-GCM challenge token, expiry/tamper tests, server-only key, no config leak. Three synthetic presets and custom config.
-  - Evidence: local gate, run before the Phase 1 commit: unit 137/137, integration 54/54, E2E 12/12, build and secret scans (IMPLEMENTATION_STATUS.md "Phase 1 evidence"). Not run in CI or on Vercel.
-- [ ] P1.2 Accessible target form and quote endpoint, pending/result completion signal, no side effects. Browser never editor; incognito target tests; G1.
-  - Local evidence only: form, endpoint, completion signal, keyboard and 390 px checks pass in clean Chromium contexts; the existing web browser policy blocks the editor. Open: private-window check of the deployed target.
+  - Evidence: local gate, run before the Phase 1 commit: unit 137/137, integration 54/54, E2E 12/12, build and secret scans (IMPLEMENTATION_STATUS.md "Phase 1 evidence"). CI later succeeded on `88546e9`.
+- [x] P1.2 Accessible target form and quote endpoint, pending/result completion signal, no side effects. Browser never editor; incognito target tests; G1.
+  - Evidence: form, endpoint, completion signal, keyboard and 390 px checks in clean local Chromium contexts; the existing web browser policy blocks the editor; CI green on `88546e9`; owner-reported private-window check of the deployed target passed. G1 passed. The Phase 2 BrowserPort policy must also exclude `/editor` and `/api/challenges`.
 
 ## Phase 2 — deterministic core (3h)
 - [ ] P2.1 RuleModel/contract parity, exact integer arithmetic and validation fixtures/negative tests.

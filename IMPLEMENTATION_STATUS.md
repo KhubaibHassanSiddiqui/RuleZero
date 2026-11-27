@@ -4,7 +4,7 @@ Do not mark items done from planned work. No credentials, plaintext judge challe
 | Phase | Status | Commit | Checks/evidence | Blockers |
 |---|---|---|---|---|
 | 0 | **Complete; G0 PASSED 2026-11-27** (with accepted deferrals) | hosted evidence on `0c54457` | Local gate, CI, `verify:g0` 15/15 and removal 2/2 | See "G0: PASSED" |
-| 1 | Implemented; **local checks pass; hosted check pending** | local commit, not pushed | See "Phase 1 evidence" | Push approval, then deployed private-window check |
+| 1 | **Complete; G1 PASSED 2026-11-27** | `88546e9`, pushed | Local gate, CI, owner private-window check | None for Phase 1 |
 | 2 | Not started | — | — | — |
 | 3 | Not started | — | — | — |
 | 4 | Not started | — | — | — |
@@ -43,9 +43,24 @@ Built: `/editor` (three presets and custom bounded settings), `/challenge/{token
 - Before E2E could run, local Playwright Chromium was missing (all 6 browser tests, including Phase 0 ones, failed at launch). Cause unknown. Reinstalled the pinned build 153.0.8010.12 with owner approval.
 - `/spike` and `/api/spike/calculate` are kept for `verify:g0` and the Phase 2 hosted checks.
 
-**G1 (target independent, editable hidden config, deterministic arithmetic, no leak): met by local evidence. Deployed target not checked.** CI has not run on this code.
+G1 (target independent, editable hidden config, deterministic arithmetic, no leak) was met by this local evidence; CI and the deployed check followed (see "Phase 1 push" and "G1: PASSED").
 
 Limitations: the challenge token is in the URL path, so hosting platform request logs can contain it (it is ciphertext; `next dev` request logging is disabled in config, which was not exercised). No rate limit is configured for the target's public endpoints. The editor is public by design.
+
+## Phase 1 push (owner-approved, 2026-11-27)
+- Before it: approved push URL; repository public, user-owned, not a fork (public API). Pre-push history scan passed. Remote `main` matched local `88546e9`.
+- `ci` run 46030605841 and `secret-scan` run 46030605834 succeeded; both workflow jobs reported no unsuccessful steps. Vercel reported both deployments completed.
+- Verified by request: web health 200 paused; target health 200; target `/editor` and `/spike` 200; `/challenge/unknown` 404; calculate with an unknown token 404 `NOT_FOUND` (so the deployed target configuration is accepted); both web diagnostic routes 404 without a token.
+- The automated session created and quoted no challenge on the deployed target; see the owner check below.
+
+## G1: PASSED (2026-11-27)
+**Hosted private-window check (owner-run; reported as "All passed", not independently observed; browser and check date not reported).** The steps given to the owner against the deployment of `88546e9`:
+- Preset A: link on the production target origin; quote page showed no settings or editor link; expected prices $160.00 (twice in a row), $165.00, $149.00, $142.50.
+- Network search found none of `goldDiscountBps`, `bulkThresholdCents`, `discountCapBps`, `Preset A`, `threshold and cap`, `TARGET_CHALLENGE_KEY`; a calculate response held only `finalPriceCents`.
+- Custom settings through the editor: expected prices $207.00, $323.00, $239.25.
+- An altered link showed "Not available" with no form; a valid link at 390 px had no sideways scrolling.
+
+Token expiry was tested locally with an injected clock, not on the deployment.
 
 ## Phase 0 evidence (2026-11-27, Windows 11, local only)
 | Command | Result |
@@ -234,4 +249,4 @@ Node 26.13.1 (`engines` 26.x; Vercel docs list 26.x as available and default, ch
 5. Gateway: exact aliases via `/models`, approved tiny smoke, usage/`max_tokens` behaviour, verified rates or approved call caps, remaining balance and key expiry.
 
 ## Next action
-Owner approval to push the local Phase 1 commit (a push to `main` redeploys both Vercel apps). After the push, check CI and run the deployed target in a private window before marking P1.2. Do not start Phase 2 until the owner asks. Still deferred: hosted redirect blocking and cleanup after timeout/cancel (Phase 2), budgeted LiteLLM call from Vercel (Phase 3), run-route duration limit (Phase 4); before public paid use, cost reconciliation and tested atomic reservation, settlement, fencing and reconciliation; before paid development, confirm key expiry and balance; diagnostic route removal blocks release. Optional before Phase 3: run `pnpm smoke:gateway-info`.
+Phase 1 is complete. The owner approved a local commit of these final records; pushing them needs separate approval (a push redeploys both apps). Do not start Phase 2 until the owner asks. Still deferred: hosted redirect blocking and cleanup after timeout/cancel (Phase 2), budgeted LiteLLM call from Vercel (Phase 3), run-route duration limit (Phase 4); before public paid use, cost reconciliation and tested atomic reservation, settlement, fencing and reconciliation; before paid development, confirm key expiry and balance; diagnostic route removal blocks release. Optional before Phase 3: run `pnpm smoke:gateway-info`.
