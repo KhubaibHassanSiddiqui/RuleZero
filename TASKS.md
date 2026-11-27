@@ -18,8 +18,8 @@ Read CLAUDE.md and PROMPT.md. Only check tasks with actual evidence. G0–G5 in 
 ## Phase 2 — deterministic core (3h)
 - [x] P2.1 RuleModel/contract parity, exact integer arithmetic and validation fixtures/negative tests.
   - Evidence (local only): unit 353/353 and integration 64/64 including parity (IMPLEMENTATION_STATUS.md "Phase 2 local evidence"). Branch coverage not measured.
-- [ ] P2.2 Browser port/allowlist, visible UI snapshot, locator mapping, experiment batch, cleanup/timeouts, actual observations; API fallback separate if needed.
-  - Local checks pass. **Open:** hosted redirect blocking, cleanup after timeout and cancellation, and a hosted run of the adapter. API fallback not built.
+- [x] P2.2 Browser port/allowlist, visible UI snapshot, locator mapping, experiment batch, cleanup/timeouts, actual observations; API fallback separate if needed.
+  - Evidence: local gate and CI on `eeefb94`; owner-run `verify:phase2` 28/28 on Vercel (redirect blocking, cleanup after timeout, deadline and cancellation, one adapter run), matching owner-supplied log lines, removal 6/6 (IMPLEMENTATION_STATUS.md "Phase 2 hosted checks"). API fallback not built.
 - [x] P2.3 Dedupe, candidate scoring, optional boundary/disagreement, immutable evidence, real target integration test.
   - Evidence (local only): experiment and scoring tests; integration test against the built LegacyMart through its UI. Optional boundary search and disagreement not built.
 

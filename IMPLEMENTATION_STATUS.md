@@ -5,7 +5,7 @@ Do not mark items done from planned work. No credentials, plaintext judge challe
 |---|---|---|---|---|
 | 0 | **Complete; G0 PASSED 2026-11-27** (with accepted deferrals) | hosted evidence on `0c54457` | Local gate, CI, `verify:g0` 15/15 and removal 2/2 | See "G0: PASSED" |
 | 1 | **Complete; G1 PASSED 2026-11-27** | `88546e9`, pushed | Local gate, CI, owner private-window check | None for Phase 1 |
-| 2 | **Open: local gates pass; hosted checks not run** | local commit, not pushed | See "Phase 2 local evidence" | Hosted redirect, cleanup and adapter checks |
+| 2 | **Complete 2026-11-28** (limitations recorded; no named gate) | `eeefb94`, pushed | Local gate, CI, hosted checks 28/28, removal 6/6 | None for Phase 2; diagnostic code removal blocks release |
 | 3 | Not started | — | — | — |
 | 4 | Not started | — | — | — |
 | 5 | Not started | — | — | — |
@@ -96,7 +96,47 @@ Owner approved the plan with the off-by-default target switch (not signed probes
 - **The browser process count has not run against a real Linux `/proc`:** Windows has none, so the rehearsal skipped it. Its parsing is unit tested with a fake process table.
 - **Found and fixed:** making the `/proc` path configurable caused Next.js file tracing to pack the web app's sources, tests and build metadata (73 files) into the adapter function. No env file was among the traced files. The paths are literal again, and `verify:trace` now fails on sources, tests, env files or build metadata in a browser route; it failed on the faulty build and passes on the fixed one. Nothing faulty was committed or deployed.
 
-2026-11-27, Windows 11, local only; run before the commit)
+## Phase 2 push and CI (owner-approved, 2026-11-28)
+- Before it: approved push URL; repository public, user-owned, not a fork (public API); remote `main` at `cdacde3`; history scan clean. The pre-push hook passed and remote `main` then matched local `eeefb94`.
+- `ci` run 46062156606 and `secret-scan` run 46062156691 succeeded; both jobs reported no unsuccessful steps. Vercel reported both deployments completed.
+- By request afterwards: web health 200 paused; target health 200, `/spike` and `/editor` 200; the three web diagnostic routes (no token) and three target diagnostic endpoints answered 404 with an empty body, unlike an unknown path.
+- CI's E2E step includes the verifier rehearsal on Linux, which requires zero failures and does not skip the process count there. That the count worked on CI is inferred from this; the CI logs were not read.
+
+## Status file correction (2026-11-28)
+Commit `eeefb94` removed the "Phase 1 evidence" heading by mistake (an editing script replaced it instead of inserting above it). The section text was unaffected; the heading is restored.
+
+## Phase 2 hosted checks: PASS (2026-11-28, deployments of `eeefb94`)
+**Source:** the owner set both values, redeployed, ran `pnpm.cmd verify:phase2` and pasted its output and the matching target log lines. The automated session did not run the verifier and did not read Vercel logs or variables.
+
+`verify:phase2`: **28 passed, 0 failed**, none skipped. Web health 200 paused, target 200, adapter route hidden without a token. Node 26.13.1, Linux, serverless Chromium 153.0.8010.0.
+
+| Check | Code | Elapsed | Pages opened / open | Closed by adapter itself | Chromium processes before / during / after |
+|---|---|---|---|---|---|
+| Redirect (one denied) | `TARGET_BLOCKED` | 3513 ms | 1 / 0 | no (caller's close) | 0 / 1 / 0 |
+| Navigation timeout | `TARGET_TIMEOUT` | 3140 ms | 1 / 0 | no (caller's close) | 0 / 1 / 0 |
+| Deadline | `DEADLINE_EXCEEDED` | 3081 ms | 1 / 0 | yes | 0 / 1 / 0 |
+| Cancellation | `CANCELLED` | 3140 ms | 1 / 0 | yes | 0 / 1 / 0 |
+
+- Each case also reported no connected browser afterwards, and a new browser launched.
+- The three interruption requests reported `instanceRun` 1, 2 and 3. Elapsed times include browser launch; the first was probably the slowest launch, not measured separately.
+- **Adapter run** against a synthetic preset challenge created by the verifier: inspection found four fields, one action and one output; nine expected prices were observed through the UI, including one price shared by two orders; the separate repeat matched (10 observations). The test-supplied correct model scored 9/9 and the uncapped one 7/9. No blocked request, no denied redirect, no page or browser left open; Chromium processes 0 / 1 / 0. No reply contained the challenge token or a challenge path.
+- Hosted adapter timings (one run): session 3276 ms; per observation 202, 190, 667, 185, 128, 156, 162, 220, 223, 193 ms.
+- **Target log lines supplied by the owner** (`Nov 28`, 01:34:49 to 01:35:00; time zone not reported):
+
+| Probe | Lines supplied | Expected |
+|---|---|---|
+| control `51ddcb69-21e6-4a5c-815d-6f10e34b9f44` | one `target_diag_sink` | yes |
+| redirect `760744a7-9b91-40e9-aef4-7579f89de8c3` | one `target_diag_redirect`, no sink | yes |
+| timeout `fc63e809-d5e5-4e3d-abce-918fbefea7ea` | two `target_diag_delay` | yes |
+| cancel `d7b5da7e-c60b-4461-9b25-f9f25a77f382` | one `target_diag_delay` | yes |
+
+**Removal:** the owner reported deleting both values and redeploying, and pasted `verify:phase2 --removed`: **6 passed, 0 failed** with the old token. Checked afterwards by request: web health 200 paused, target 200, and all three web routes (no token) and three target endpoints 404 with an empty body. A 404 does not by itself prove a variable was deleted.
+
+**What this does not show:** cancellation caused by a client disconnect (only server-side aborts; the deadline case simulates a deadline signal); cleanup after a platform kill or crash; instances or runs beyond these; hosted blocking of quote redirects, cross-origin redirects or the hostile techniques, including downloads and shared workers (local evidence only); that a missing sink log proves no request (the control shows sink requests are logged, not that logs are complete); a browser sandbox.
+
+This closes the Phase 0 deferral "hosted redirect denial and timeout/cancel cleanup" and supersedes the earlier "hosted checks not run", "never run on Vercel" and process-count notes. G2 belongs to Phase 3 and was not attempted. No AI or paid request was made.
+
+## Phase 1 evidence (2026-11-27, Windows 11, local only; run before the commit)
 The owner approved a local commit afterwards. No push or deployment approval.
 Built: `/editor` (three presets and custom bounded settings), `/challenge/{token}` quote form, `POST /api/challenges`, `POST /api/challenges/{token}/calculate`, a target-only pricing oracle (integer cents, BigInt rounding) and AES-256-GCM tokens (version, random IV and nonce, 24 h expiry, compact payload). No new dependencies. No web app source, script, lockfile or spike file changed; ESLint now forbids web imports of target code or the challenge fixtures.
 
@@ -327,4 +367,6 @@ Node 26.13.1 (`engines` 26.x; Vercel docs list 26.x as available and default, ch
 5. Gateway: exact aliases via `/models`, approved tiny smoke, usage/`max_tokens` behaviour, verified rates or approved call caps, remaining balance and key expiry.
 
 ## Next action
-The owner approved a local commit. Pushing needs separate approval (a push redeploys both apps). Then: the owner sets `SPIKE_TOKEN` (web) and `TARGET_DIAGNOSTICS=enabled` (target), redeploys, runs `pnpm.cmd verify:phase2`; check target logs by probe ID only; the owner removes both variables and redeploys; `verify:phase2 --removed`; ask before committing the hosted evidence. If a hosted check cannot be completed, record the blocker and leave Phase 2 open. Do not start Phase 3. Notes for Phase 3: use the typed tools in `apps/web/src/server/application/experiment-tools.ts` and advertise only implemented tools; a budget-protected LiteLLM call from Vercel and atomic reservation are still required; confirm key expiry and balance before paid development; keep `RUNS_PAUSED` enabled.
+Phase 2 is complete. Committing these records and pushing them each need owner approval (a push redeploys both apps). Do not start Phase 3 until the owner asks.
+
+For Phase 3: build on the typed tools in `apps/web/src/server/application/experiment-tools.ts` and advertise only implemented tools (boundary search and candidate disagreement are not built). Evidence is in memory only. No production route uses the experiment core yet; the run route needs the same browser output tracing and a `verify:trace` entry. Still required: a budget-protected LiteLLM call from Vercel and atomic reservation before any real dispatch; confirmation of exact key expiry and remaining balance before paid development; `RUNS_PAUSED` stays enabled. Later: atomic settlement, fencing and reconciliation (Phases 3-4), the run route's duration limit (Phase 4), cost reconciliation before public paid use, and removal of all diagnostic code and secrets before release.
