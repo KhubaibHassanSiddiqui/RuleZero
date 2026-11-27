@@ -3,7 +3,7 @@ Do not mark items done from planned work. No credentials, plaintext judge challe
 
 | Phase | Status | Commit | Checks/evidence | Blockers |
 |---|---|---|---|---|
-| 0 | **Local work complete; G0 NOT passed** | none yet (nothing committed or pushed) | Local gate below | Deploy, hosted Redis, gateway smoke, GitHub settings/CI |
+| 0 | **Local work complete; G0 NOT passed** | `c458298` (push approved 2026-11-27) | Local gate and commit record below | Deploy, hosted Redis, gateway smoke, GitHub settings/CI |
 | 1 | Not started | — | — | — |
 | 2 | Not started | — | — | — |
 | 3 | Not started | — | — | — |
@@ -34,6 +34,22 @@ Do not mark items done from planned work. No credentials, plaintext judge challe
 - Smoke script guards checked offline only. **No gateway request, deployment, Redis connection or paid call has been made.** GitHub Actions workflows have never run.
 - `.claude/settings.json` deny/ask rules were written but their enforcement was not exercised. They are best effort, not a security boundary.
 
+## Foundation commit (2026-11-27)
+- Commit `c4582981cc429ac2e1de7eba9f29764d16dcae41`, 109 files. The owner first approved a local commit only.
+- Before it: file review (no real env, key, auth state or local settings files), hooks staged as `100755` with LF, `core.hooksPath=.githooks`.
+- Gates: lint pass, typecheck pass, unit 74/74, integration 13/13, env examples placeholder-only, `git diff --cached --check` clean, staged scan clean. Pre-commit hook ran on the commit and passed. Build, E2E and synthetic secret tests were not repeated (their inputs were unchanged since the passes above).
+- After it: `pnpm secrets:history` clean; direct Gitleaks run with the same options reported 1 commit scanned, about 409 KB, no leaks. This supersedes the "history not yet scanned" note above.
+- Owner decision: two organizer contact email addresses were removed from docs/08 and docs/13 before committing (take them from the event email). The organizer QA gateway URL stays.
+- Remote checked read-only: `KhubaibHassanSiddiqui/RuleZero`, public, user-owned, not a fork, no refs. Recheck before the push.
+- The owner then approved a documentation commit and one push to `main`, after being told the non-noreply author email would become public. No approval for deployment, provisioning or paid calls.
+- Owner reports Secret Protection and Push protection enabled on the repository (2026-11-27; not independently verified).
+- Pre-push recheck: approved push URL, public user-owned non-fork repository, no remote refs, hooks set, history scan clean.
+- This status update, TASKS.md and the runbook edit are not in that commit.
+
+## Release blockers (must all hold; none is satisfied)
+1. **Remove the diagnostic routes** `apps/web/app/api/spike/`, their gate (`parseSpikeEnv`, `spike-auth.ts`, `SPIKE_TOKEN`) and the tests that depend on them. Delete `SPIKE_TOKEN` from Vercel. Until then they stay disabled by default. Decide the fate of the target `/spike` page when Phase 1 replaces it.
+2. **No public paid execution** (`RUNS_PAUSED=true`) until atomic cost reservation (with verified rates or approved call caps), settlement, lease fencing and reconciliation are implemented and tested, including against real Redis.
+
 ## Versions
 Node 26.13.1 (`engines` 26.x; Vercel docs list 26.x as available and default, checked 2026-11-27), pnpm 12.23.0, Next 16.4.6, React 19.3.1, TypeScript 6.0.3, Zod 4.6.7, Vitest 5.1.2, ESLint 9.39.5, openai 7.65.0, @upstash/redis 1.41.1, **playwright-core / @playwright/test 1.63.0 with @sparticuz/chromium 153.0.0**, Gitleaks 8.30.1.
 
@@ -57,4 +73,4 @@ Node 26.13.1 (`engines` 26.x; Vercel docs list 26.x as available and default, ch
 5. Gateway: exact aliases via `/models`, approved tiny smoke, usage/`max_tokens` behaviour, verified rates or approved call caps, remaining balance and key expiry.
 
 ## Next action
-Complete the blockers and pass G0 (or choose the labelled API-only fallback under docs/14). Phase 1 has no gateway or Redis dependency and can start once the owner accepts that G0 is still open.
+Confirm the first `ci` and `secret-scan` workflow results. Then complete the blockers and pass G0 (or choose the labelled API-only fallback under docs/14). Phase 1 has no gateway or Redis dependency and can start once the owner accepts that G0 is still open.

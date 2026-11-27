@@ -18,37 +18,29 @@ Steps only the owner may perform. Never paste a secret into Claude Code, a comma
 
 Gitleaks is required: `winget install --id Gitleaks.Gitleaks --exact`. Hooks block if it is missing.
 
-## 1. First commit and push (after your approval)
+## 1. First push (foundation commit `c458298` exists locally)
 
-Review untracked files first. The hook files need the executable bit for non-Windows clones.
+Order: finish **GitHub settings** below, then run these checks, then approve the push.
 
 ```powershell
-git status --short --untracked-files=all
+git remote get-url --push origin
+```
+
+It must print `https://github.com/KhubaibHassanSiddiqui/RuleZero.git`. Review the author identity that will become public:
+
+```powershell
+git log --format="%h %an <%ae> %s"
 ```
 
 ```powershell
-git add -A
-```
-
-```powershell
-git update-index --chmod=+x .githooks/pre-commit .githooks/pre-push
-```
-
-```powershell
-git diff --cached --stat
-```
-
-```powershell
-git commit -m "chore: initialize RuleZero foundation"
+git status --short
 ```
 
 ```powershell
 pnpm secrets:history
 ```
 
-```powershell
-git remote get-url origin
-```
+Only after explicit approval (the pre-push hook checks the remote and scans again):
 
 ```powershell
 git push -u origin main
@@ -57,7 +49,7 @@ git push -u origin main
 Never use `--no-verify` or `git add -f`. If a scan fails, stop. If a real secret was exposed, rotate it and follow `docs/08-security.md`; deleting the file is not enough.
 
 ### GitHub settings (manual)
-Repository **Settings → Code security** (may be labelled **Advanced Security**): enable **Secret scanning** and **Push protection**. Also enable your account-level push protection. Confirm both Actions workflows (`ci`, `secret-scan`) pass after the first push.
+Repository **Settings** → sidebar section **Security and quality** → **Advanced Security**. Next to **Secret Protection** click **Enable**, then **Enable Secret Protection**. Inside that section, next to **Push protection**, click **Enable** (if a feature offers only **Disable**, it is already on). GitHub docs say account-level push protection is on by default (checked 2026-11-27; they do not say whether these can be enabled while the repository is empty). Confirm both Actions workflows (`ci`, `secret-scan`) pass after the first push.
 
 ## 2. Local environment
 

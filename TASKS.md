@@ -34,6 +34,8 @@ Read CLAUDE.md and PROMPT.md. Only check tasks with actual evidence. G0–G5 in 
 - [ ] P5.3 Verification and comparison, copy/export, partial/busy/error/cancelled states, 1440/1024/390 widths and keyboard QA; G4 UI.
 
 ## Phase 6 — release hardening (3h)
+- [ ] P6.0 **Blocking:** remove the Phase 0 diagnostic routes, their token gate and dependent tests; delete `SPIKE_TOKEN` from Vercel. No release while `apps/web/app/api/spike/` exists.
+- [ ] P6.0b **Blocking:** public paid execution stays disabled until atomic cost reservation, settlement, fencing and reconciliation are implemented and tested (P3.1, P4.1).
 - [ ] P6.1 Negative security, lease/budget/rate limits, no secrets/hidden config, CI and both builds. Fix critical/high defects; G4.
 - [ ] P6.2 Production incognito full workflow, three fresh challenges if dev allowance permits, actual scorecard and rollback/redeploy check; G5. No invented benchmark. Budget safety overrides additional tests, document coverage shortfall.
 - [ ] P6.3 Reconcile spend, switch production to judging with approved cap, verify public repository and stable URL; record commit and known limitations.
