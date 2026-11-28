@@ -35,7 +35,7 @@ Read CLAUDE.md and PROMPT.md. Only check tasks with actual evidence. G0–G5 in 
 - [ ] P4.1 Complete Redis repository/lease scripts, owner sessions, idempotency, global/phase accounting, stale recovery and cancellation race tests. No memory-based production quota.
 - [ ] P4.2 HTTP create/execute/GET/events/cancel/compare/export, held invocation, independent polling, error handling. No background worker.
 - [ ] P4.3 Holdout (fresh context, unseen, frozen hash), manual compare, JSON evidence export, actual independent score and failure cases; G3.
-  - Phase 4 state (2026-11-28): P4.1-P4.3 are built with offline tests only (emulated Redis, scripted model). The real-Redis verification passed on its second run (owner-run). **Unchecked:** nothing is hosted, G3 is not passed. See IMPLEMENTATION_STATUS.md "Phase 4 checkpoint C" (committed locally, not pushed).
+  - Phase 4 state (2026-11-28): P4.1-P4.3 are built with offline tests only (emulated Redis, scripted model). The real-Redis verification passed on its second run (owner-run). **Unchecked:** no executing run is shown hosted, G3 is not passed. See IMPLEMENTATION_STATUS.md "Phase 4 checkpoint C" (deployed as 2335332; hosted paused checks passed 30/30).
 
 ## Phase 5 — premium frontend (4h)
 - [ ] P5.1 Landing/target setup, responsive shell, dark design tokens, accessible controls.
@@ -45,7 +45,7 @@ Read CLAUDE.md and PROMPT.md. Only check tasks with actual evidence. G0–G5 in 
 ## Phase 6 — release hardening (3h)
 - [ ] P6.0 **Blocking:** remove the Phase 0 diagnostic routes, their token gate and dependent tests; delete `SPIKE_TOKEN` from Vercel. No release while `apps/web/app/api/spike/` exists.
   - Includes the temporary Phase 3 owner pause exception, its `OWNER_RUN_*` variables and any paid entry point.
-  - Phase 4: this code is removed from the working tree (owner decision D14), committed locally, not yet pushed or deployed. Stays unchecked until deployed and confirmed.
+  - Phase 4: this code is removed from the working tree (owner decision D14), deployed; the hosted checks got 404 for the removed routes they probe.
   - Includes the Phase 2 diagnostics: the adapter route, `apps/target/app/api/diagnostics/`, `TARGET_DIAGNOSTICS` and the verifier (full list in IMPLEMENTATION_STATUS.md "Release blockers").
 - [ ] P6.0b **Blocking:** public paid execution stays disabled until atomic cost reservation, settlement, fencing and reconciliation are implemented and tested (P3.1, P4.1).
 - [ ] P6.1 Negative security, lease/budget/rate limits, no secrets/hidden config, CI and both builds. Fix critical/high defects; G4.
