@@ -49,6 +49,14 @@ export function normalizeUsage(raw: unknown): ModelUsage {
 
 const UNKNOWN_USAGE: ModelUsage = { promptTokens: null, completionTokens: null, totalTokens: null };
 
+const reasoningSchema = z.object({ completion_tokens_details: z.object({ reasoning_tokens: tokenCount }) });
+
+/** A diagnostic only: it is part of the completion count and is never added to any total. */
+export function readReasoningTokens(rawUsage: unknown): number | null {
+  const parsed = reasoningSchema.safeParse(rawUsage);
+  return parsed.success ? parsed.data.completion_tokens_details.reasoning_tokens : null;
+}
+
 const isComplete = (usage: ModelUsage): boolean => Object.values(usage).every((value) => value !== null);
 
 const COST_TEXT = /^\d{1,6}(?:\.\d{1,20})?(?:[eE]-?\d{1,2})?$/;
@@ -138,11 +146,17 @@ export function createModelPort(createCompletion: CreateCompletion, options: Mod
     async complete({ permit, messages }, signal): Promise<ModelResult> {
       const { alias } = MODEL_ROUTES[permit.role];
       const startedAt = now();
-      const record = (usage: ModelUsage, finishReason: string | null, cost: GatewayCost | null) => ({
+      const record = (
+        usage: ModelUsage,
+        finishReason: string | null,
+        cost: GatewayCost | null,
+        reasoningTokens: number | null = null,
+      ) => ({
         alias,
         correlationId: permit.reservationId,
         durationMs: Math.max(0, Math.round(now() - startedAt)),
         usage,
+        reasoningTokens,
         usageComplete: isComplete(usage),
         finishReason,
         cost,
@@ -170,9 +184,10 @@ export function createModelPort(createCompletion: CreateCompletion, options: Mod
         headers = reply.headers;
         const body = parseJson(await reply.text());
         // Usage and cost are read first, so a rejected reply keeps them.
-        const usage = normalizeUsage((body as { usage?: unknown } | null | undefined)?.usage);
+        const rawUsage = (body as { usage?: unknown } | null | undefined)?.usage;
+        const usage = normalizeUsage(rawUsage);
         const verdict = judge(body);
-        const base = record(usage, verdict.finishReason, readGatewayCost(headers));
+        const base = record(usage, verdict.finishReason, readGatewayCost(headers), readReasoningTokens(rawUsage));
         return verdict.ok
           ? { ok: true, text: verdict.text, ...base }
           : {

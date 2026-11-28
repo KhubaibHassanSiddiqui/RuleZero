@@ -158,7 +158,7 @@ describe('model decisions are validated before anything happens', () => {
     expect(target.submitted).toEqual([]);
   });
 
-  it('repairs one malformed reply per run, within the same budget', async () => {
+  it('repairs a malformed reply once, within the same budget', async () => {
     const { report, requests, ledger } = await execute({
       discovery: (request) => (request.turn === 1 ? 'Sure! Here is the mapping.' : mapControls(request)),
     });
@@ -167,20 +167,77 @@ describe('model decisions are validated before anything happens', () => {
       { role: 'discovery', rejection: 'NOT_JSON', repair: false },
       { role: 'discovery', rejection: null, repair: true, rejectedReply: null },
     ]);
-    expect(report.dispatches[0]?.rejectedReply).toEqual({ chars: 26, opening: 'OTHER', issues: [] });
+    expect(report.dispatches[0]?.rejectedReply).toEqual({
+      chars: 26,
+      opening: 'OTHER',
+      firstBraceAt: null,
+      endsWithBrace: false,
+      issues: [],
+    });
     expect(JSON.stringify(report)).not.toContain('Here is the mapping');
     expect(requests[1]?.text).toContain('rejected (NOT_JSON)');
     expect(ledger.usedCalls).toBe(report.dispatches.length);
   });
 
-  it('allows no second repair, even for another step', async () => {
+  const repairs = (report: RunReport) => report.dispatches.map((entry) => [entry.role, entry.repair]);
+
+  it('gives each step one repair of its own', async () => {
     const { report, target } = await execute({
       discovery: (request) => (request.turn === 1 ? '{' : mapControls(request)),
       experiment: () => 'not json',
     });
-    expect(roles(report)).toEqual(['discovery', 'discovery', 'experiment']);
+    // The second step has its own repair, and fails after it: never a third attempt.
+    expect(repairs(report)).toEqual([
+      ['discovery', false],
+      ['discovery', true],
+      ['experiment', false],
+      ['experiment', true],
+    ]);
     expect(report).toMatchObject({ status: 'FAILED', errorCode: 'NOT_JSON' });
     expect(target.submitted).toEqual([]);
+  });
+
+  it('allows two repairs in a run and no third, whichever step asks', async () => {
+    const { report } = await execute({
+      discovery: (request) => (request.turn === 1 ? '{' : mapControls(request)),
+      experiment: (request) => (request.turn === 1 ? '{' : wide()),
+      hypothesis: () => '{',
+    });
+    expect(repairs(report)).toEqual([
+      ['discovery', false],
+      ['discovery', true],
+      ['experiment', false],
+      ['experiment', true],
+      ['hypothesis', false],
+    ]);
+    expect(report).toMatchObject({ status: 'PARTIAL', errorCode: 'NOT_JSON', frozen: null });
+    expect(report.attempts.training).toBe(3);
+  });
+
+  it('does not repair the optional experiment when that would take what a revision needs', async () => {
+    const scripts: Partial<Scripts> = {
+      experiment: (request) => (request.turn === 1 ? falsifyAndRevise.experiment(request) : 'not json'),
+    };
+    // Seven calls: the optional step fits, but its repair would leave too few for what follows.
+    const tight = await execute(scripts, { overrides: { limits: { maxModelCalls: 7 } } });
+    expect(roles(tight.report)).toEqual([
+      'discovery',
+      'experiment',
+      'hypothesis',
+      'adversarial',
+      'experiment',
+      'hypothesis',
+      'adversarial',
+    ]);
+    expect(tight.report.dispatches.some((entry) => entry.repair)).toBe(false);
+    expect(tight.report.revisions).toHaveLength(1);
+    // With room to spare the same step is repaired.
+    const roomy = await execute(scripts);
+    expect(repairs(roomy.report).slice(4, 6)).toEqual([
+      ['experiment', false],
+      ['experiment', true],
+    ]);
+    expect(roomy.report.revisions).toHaveLength(1);
   });
 
   it.each([
@@ -199,10 +256,10 @@ describe('model decisions are validated before anything happens', () => {
       experiment: (request) => (request.turn === 1 ? { content: cut, finishReason: 'length' } : wide()),
     });
     const asked = requests.filter((request) => request.role === 'experiment').map((request) => request.text);
-    expect(asked[0]).toContain('batch_max=8\n');
-    expect(asked[1]).toContain('batch_max=4\n');
-    expect(asked[1]).toContain('Send at most 4 inputs.');
-    expect(report.dispatches[1]?.rejectedReply).toEqual({ chars: cut.length, opening: 'FENCE', issues: [] });
+    expect(asked[0]).toContain('batch_max=6\n');
+    expect(asked[1]).toContain('batch_max=3\n');
+    expect(asked[1]).toContain('Send at most 3 inputs.');
+    expect(report.dispatches[1]?.rejectedReply).toMatchObject({ chars: cut.length, opening: 'FENCE' });
     expect(JSON.stringify([report, requests])).not.toContain('SECRET-REPLY-TEXT');
   });
 
@@ -215,6 +272,47 @@ describe('model decisions are validated before anything happens', () => {
     });
     expect(requests.find((request) => request.role === 'adversarial')?.text).toContain('batch_max=10\n');
     expect(report.challenges).toMatchObject([{ freshProbes: 12 }]);
+  });
+
+  // The shape of live run 2: sizes and openings from its evidence; the text is invented.
+  const liveRun2 = (hypothesis: Scripts['hypothesis']): Partial<Scripts> => ({
+    experiment: ({ turn }) =>
+      turn === 1
+        ? { content: `{${'x'.repeat(690)}`, finishReason: 'length' }
+        : batch('experiment', [order(100), order(100, 'gold'), order(200), order(300)]),
+    hypothesis,
+  });
+  const prose = () => `Looking at the evidence first. ${propose([ruleModel(1_000, null)], ['E1'])}`;
+
+  it('live run 2 shape: Hypothesis now has its own repair, and ends partial if that fails too', async () => {
+    const { report, requests } = await execute(liveRun2(prose));
+    expect(report).toMatchObject({ status: 'PARTIAL', errorCode: 'NOT_JSON', frozen: null, verification: null });
+    expect(report.dispatches.map((entry) => [entry.role, entry.rejection, entry.repair])).toEqual([
+      ['discovery', null, false],
+      ['experiment', 'MODEL_TRUNCATED', false],
+      ['experiment', null, true],
+      ['hypothesis', 'NOT_JSON', false],
+      ['hypothesis', 'NOT_JSON', true],
+    ]);
+    expect(report.attempts.training).toBe(4);
+    // A complete object after other text is still refused: nothing is extracted from a reply (docs/04).
+    expect(report.dispatches[3]?.rejectedReply).toEqual({
+      chars: prose().length,
+      opening: 'OTHER',
+      firstBraceAt: prose().indexOf('{'),
+      endsWithBrace: true,
+      issues: [],
+    });
+    expect(requests[4]?.text).toContain('rejected (NOT_JSON)');
+  });
+
+  it('live run 2 shape: a Hypothesis repair that complies lets the run continue to verification', async () => {
+    const { report } = await execute(
+      liveRun2((request) => (request.turn === 1 ? prose() : falsifyAndRevise.hypothesis(request))),
+    );
+    expect(report.dispatches.slice(3, 5).map((entry) => entry.rejection)).toEqual(['NOT_JSON', null]);
+    expect(report.frozen).not.toBeNull();
+    expect(report.verification?.summary.sufficientEvidence).toBe(true);
   });
 
   it('repairs a mapping that names an unknown field', async () => {

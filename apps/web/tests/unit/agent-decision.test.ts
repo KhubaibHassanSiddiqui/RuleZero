@@ -156,7 +156,15 @@ describe('parseDecision', () => {
   });
 
   it('keeps only the length and opening of a rejected reply', () => {
-    expect(describeReply('  {"SECRET":')).toEqual({ chars: 12, opening: 'OBJECT', issues: [] });
+    expect(describeReply('  {"SECRET":')).toEqual({
+      chars: 12,
+      opening: 'OBJECT',
+      firstBraceAt: 2,
+      endsWithBrace: false,
+      issues: [],
+    });
+    expect(describeReply('SECRET {} ')).toMatchObject({ opening: 'OTHER', firstBraceAt: 7, endsWithBrace: true });
+    expect(describeReply('SECRET')).toMatchObject({ firstBraceAt: null });
     expect(describeReply(['```json', 'SECRET'].join(String.fromCharCode(10)))).toMatchObject({ opening: 'FENCE' });
     expect(describeReply('Sure, SECRET')).toMatchObject({ opening: 'OTHER' });
     expect(describeReply('  ')).toMatchObject({ opening: 'EMPTY' });

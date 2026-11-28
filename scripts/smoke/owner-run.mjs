@@ -235,12 +235,13 @@ console.log(`status: ${report.status}  errorCode: ${report.errorCode ?? 'none'} 
 console.log(`paid dispatches: ${report.dispatches.length}  reported tokens: ${shown(report.usage.totalTokens)}  tokens charged: ${report.tokensCharged}`);
 for (const call of report.dispatches) {
   console.log(
-    `  ${call.role} ${call.alias} ${call.outcome} rejected=${call.rejection ?? 'no'} tokens=${shown(call.usage.totalTokens)} ms=${call.durationMs}`,
+    `  ${call.role} ${call.alias} ${call.outcome} rejected=${call.rejection ?? 'no'} tokens=${shown(call.usage.totalTokens)} (out ${shown(call.usage.completionTokens)}, reasoning ${shown(call.reasoningTokens)}) ms=${call.durationMs}`,
   );
   // The outline of a rejected reply: its length, how it began and failing field names. No text.
   const outline = call.rejectedReply;
   if (outline) {
-    console.log(`    reply: ${outline.chars} chars, opening ${outline.opening} ${outline.issues.join(' ')}`.trimEnd());
+    const braces = `first brace at ${shown(outline.firstBraceAt)}, ends with brace ${outline.endsWithBrace}`;
+    console.log(`    reply: ${outline.chars} chars, opening ${outline.opening}, ${braces} ${outline.issues.join(' ')}`.trimEnd());
   }
 }
 console.log(

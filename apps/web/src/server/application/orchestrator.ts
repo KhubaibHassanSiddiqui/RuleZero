@@ -301,11 +301,13 @@ export async function runInference(dependencies: OrchestratorDependencies): Prom
     tools: ExperimentTools,
     role: Extract<AgentRole, 'experiment' | 'adversarial'>,
     objective: string,
+    options: { mayRepair?: () => boolean } = {},
   ): Promise<{ ok: true; report: Executed } | { ok: false; code: string; stop: boolean }> {
     if (run.budget.remaining('TRAIN') <= 0) return { ok: false, code: 'BUDGET_EXCEEDED', stop: true };
     const step = await session.ask({
       role,
       signal: inferenceSignal,
+      ...options,
       build: evidenceContext(role, objective),
       accept: (decision) =>
         decision.action === 'propose_batch' && decision.args.inputs.length <= limits.maxBatch
@@ -502,9 +504,13 @@ export async function runInference(dependencies: OrchestratorDependencies): Prom
       if (!justified || rounds >= limits.maxRounds || interrupted() !== null) break;
 
       // Optional: only while a revision and a further challenge would still fit afterwards.
-      if (run.budget.remaining('TRAIN') > 0 && session.canPlan(['experiment', 'hypothesis', 'adversarial'])) {
+      const optionalFits = () => session.canPlan(['experiment', 'hypothesis', 'adversarial']);
+      if (run.budget.remaining('TRAIN') > 0 && optionalFits()) {
         stage('COLLECTING');
-        const more = await probe(tools, 'experiment', 'collect observations that separate the candidates');
+        // A repair of this optional step is held to the same condition.
+        const more = await probe(tools, 'experiment', 'collect observations that separate the candidates', {
+          mayRepair: optionalFits,
+        });
         if (more.ok) {
           rerank(tools, 'EXPLORATION');
           if (more.report.stopReason !== null) inferenceStop = more.report.stopReason;

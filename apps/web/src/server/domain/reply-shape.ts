@@ -3,11 +3,20 @@
 export interface ReplyOutline {
   readonly chars: number;
   readonly opening: 'OBJECT' | 'FENCE' | 'OTHER' | 'EMPTY';
+  /** Position of the first `{`, or null: tells text before an object from no object at all. */
+  readonly firstBraceAt: number | null;
+  readonly endsWithBrace: boolean;
 }
 
 export function outlineReply(text: string): ReplyOutline {
   const start = text.trimStart();
   const opening =
     start === '' ? 'EMPTY' : start.startsWith('{') ? 'OBJECT' : start.startsWith('```') ? 'FENCE' : 'OTHER';
-  return { chars: text.length, opening };
+  const brace = text.indexOf('{');
+  return {
+    chars: text.length,
+    opening,
+    firstBraceAt: brace < 0 ? null : brace,
+    endsWithBrace: text.trimEnd().endsWith('}'),
+  };
 }

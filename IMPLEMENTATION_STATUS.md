@@ -6,7 +6,7 @@ Do not mark items done from planned work. No credentials, plaintext judge challe
 | 0 | **Complete; G0 PASSED 2026-11-27** (with accepted deferrals) | hosted evidence on `0c54457` | Local gate, CI, `verify:g0` 15/15 and removal 2/2 | See "G0: PASSED" |
 | 1 | **Complete; G1 PASSED 2026-11-27** | `88546e9`, pushed | Local gate, CI, owner private-window check | None for Phase 1 |
 | 2 | **Complete 2026-11-28** (limitations recorded; no named gate) | `eeefb94`, pushed | Local gate, CI, hosted checks 28/28, removal 6/6 | None for Phase 2; diagnostic code removal blocks release |
-| 3 | **In progress: live run 1 FAILED (`MODEL_TRUNCATED`); G2 NOT passed. Fix built offline; entry point closed** | `2fd9d0e`, pushed; fix committed locally, **not pushed** | "Reply-limit fix after live run 1", "Live run 1" | Approval to push the fix |
+| 3 | **In progress: live run 1 FAILED (`MODEL_TRUNCATED`); G2 NOT passed. Fix built offline; entry point closed** | `38a8f00` pushed; second fix committed locally, **not pushed** | "Live run 2", "Fix after live run 2" | Push approval; entry point still enabled |
 | 4 | Not started | — | — | — |
 | 5 | Not started | — | — | — |
 | 6 | Not started | — | — | — |
@@ -78,6 +78,55 @@ No gateway request, hosted Redis command, deployment or paid call. No output cap
 | `audit --prod`, `secrets:test`, `secrets:tree`, `secrets:history`, whitespace | no known vulnerabilities; 16/16; 216 publishable files clean; history clean; clean |
 
 **Not verified:** whether the real models follow the smaller requests or stay within any cap. Only a new approved run can show that. The earlier intermittent integration failure did not recur and is still unexplained.
+
+### Fix push (owner-approved, 2026-11-28)
+Supersedes the "not pushed" and "not deployed" notes about the fix.
+- Before it: approved push URL; repository public, user-owned, not a fork (public API); remote `main` at `2fd9d0e`, local one commit ahead with a clean tree. The pre-push history scan passed; remote `main` then matched `38a8f001c9e1d30a2402d915b622f690ab2d324e`.
+- `ci` run 46125911758 and `secret-scan` run 46125911759 succeeded; both jobs had no unsuccessful step (18 and 10 steps). CI logs were not read. Vercel reported both deployments completed.
+- By request at 13:30 local: web health 200 paused; target health 200, `/spike` and `/editor` 200; `/api/owner-run` POST for all three actions, without a token and with a made-up one, 404 empty; three web and three target diagnostic endpoints 404 empty.
+- This shows the redeployed route loads and is closed, not that the fix works with a real model. No variable was set or read and no gateway or paid request was made.
+- These records are not committed.
+
+### Preflight for run 2 (owner-run, owner-reported, 2026-11-28)
+- The owner pasted `owner:run preflight`, made after the fix push: **9/9 PASS, READY, no completion requested**; controls seen: 4 fields, 1 action, 1 output. The pasted output held no token or URL. The run time was not reported, and the automated session did not run it or read any variable.
+- `approvalUnused` and `envelopeFits` passing mean the configured run ID has no claim or run record and a 12-call development envelope fits. Whether the challenge is the earlier one or new was not reported.
+- It exercises none of the fix: no completion is requested. The entry point is now enabled.
+
+### Live run 2 (owner-approved and owner-run, 2026-11-28): PARTIAL, `NOT_JSON`. G2 NOT passed
+**Source:** the owner's pasted output and the shareable evidence file (read in part: report, dispatches and the first events; costs withheld). The private cost file was not opened; no Vercel log or variable was read. Run ID `5d87a43e-5f22-4904-b9c8-9e6dabe331c3`, deployment of `38a8f00`.
+
+| Call | Alias | Request bytes | Prompt / completion / total | Latency | Result |
+|---|---|---|---|---|---|
+| discovery | `claude-haiku` | 2265 | 762 / 97 / 859 | 822 ms | accepted |
+| experiment | `claude-haiku` | 1757 | 575 / 500 / 1075 | 2435 ms | cut off; 691 chars, began `{` |
+| experiment, the one repair | `claude-haiku` | 1967 | 651 / 174 / 825 | 1030 ms | accepted; 4 inputs |
+| hypothesis | `claude-sonnet-5-5` | 2828 | 1036 / 413 / 1449 | 3089 ms | `NOT_JSON`; finished normally; 981 chars, began with other text |
+
+- 4 paid dispatches, 4,208 reported tokens, usage complete; 14.1 s; finalize `OK`. **4 real training observations through the UI** from the Experiment decision. No candidate, challenge, frozen model or holdout.
+- G2: item 1 and 4a, 4b and the hosted check are shown; items 2, 3 and 4c are not.
+- **Shown:** the cut-off repair asked for fewer inputs and the reply fit; a real agent-chosen batch ran through the browser; the Sonnet call went through the ledger.
+- **Finding, cause unproven:** 691 visible characters used all 500 tokens (1.38 per token), while the accepted repair was about 2.6. About 235 tokens are not explained by the text. Reasoning tokens counted in the completion would explain it, but they were not recorded in this run.
+- **Finding:** the Hypothesis reply held other text before any JSON object, or no object; which of these was not recorded. docs/04 forbids extracting an object from surrounding text, so it was correctly refused. The run's only repair was already spent.
+- Blind-test note: reading the evidence showed the automated session some observed prices from the owner's challenge. None was put into a prompt, test or code. A fresh challenge is recommended for the next run.
+- **Step 8 not done, by owner decision:** the owner will leave the `OWNER_RUN_*` values in place for now. This departs from the plan. By the ledger's one-time claim this run ID cannot be admitted again, so no further paid dispatch is possible through the route with these values; a holder of the token could still call `preflight` (model list, browser inspection of a challenge on the target origin) and `cancel`. Checked by request at 13:41 local: web health 200 paused; the route 404 empty without a token. **Closing it remains required** at the end of testing and before release.
+
+### Fix after live run 2 (2026-11-28, local only; not committed or deployed)
+The owner asked for needed fixes. No limit, output cap, contract, parsing rule or ledger script changed; no gateway, hosted Redis or paid request.
+- Prompts require the first character `{` and the last `}`, with no explanation before or after, and every user message ends with that instruction. Experiment is now asked for 6 inputs (was 8).
+- Diagnostics: reported reasoning tokens are recorded (never added to totals) and printed by `owner:run`; a rejected reply's outline now has the first-brace position and whether it ends with `}`. Still no reply text.
+- A permanent offline test reproduces run 2's call sequence with invented text of the same shapes; before the fix it failed only on the two new outline fields. It also pins that an object after prose is still refused.
+- **Known limit:** a typical 6-input batch leaves room for the unexplained 235 tokens; six widest inputs at 2.25 characters per token do not.
+
+| Command (final code) | Result |
+|---|---|
+| frozen install, `lint`, `typecheck`, `build`, `verify:trace` | pass (three routes) |
+| `test:unit` / `test:integration` | 499/499, 186/186 |
+| `test:e2e` | 110/110 browser tests, 14/14 Playwright |
+| `audit --prod`, `secrets:test`, `secrets:tree`, `secrets:history`, whitespace | no known vulnerabilities; 16/16; 216 publishable files clean; history clean; clean |
+
+- **Not verified:** whether either real model now complies. Only a new approved run can show it.
+- **Repair policy (owner-approved 2026-11-28; was an open decision):** one repair per decision step and at most 2 per run, within the same 12 dispatches and 40,000 tokens; docs/04 and docs/13 now say so. This supersedes "at most one repair per run" above. In addition, the optional extra Experiment step is repaired only while a revision and a further challenge still fit. Which failures may be repaired is unchanged, and nothing is retried after a transport failure. Tests cover two repairs and no third, one per step, and that guard; the earlier one-per-run test was replaced to match. The live-run-2 reproduction now shows Hypothesis getting its own repair, both when it fails and when it complies. Final code: lint, typecheck, build and `verify:trace` pass; unit 499/499, integration 189/189; browser 110/110, Playwright 14/14; audit, secret checks (16/16, 216 files, history) and whitespace clean.
+- Development calls charged by the two runs: 7 by the ledger's rules (3 + 4; counters not read), besides the two Phase 0 smoke calls already allowed for.
 
 ## Phase 2 records push (supplied by the owner from the previous session)
 Not re-checked in the Phase 3 session, apart from local `main` being at `1b79cf0` with a clean tree at its start.
@@ -615,7 +664,7 @@ Node 26.13.1 (`engines` 26.x; Vercel docs list 26.x as available and default, ch
 5. Gateway: exact aliases via `/models`, approved tiny smoke, usage/`max_tokens` behaviour, verified rates or approved call caps, remaining balance and key expiry.
 
 ## Next action
-Live-test step 1 is built (see "Phase 3 checkpoint C, step 1") and, at the owner's request, committed locally on `main` (step 2); this supersedes the "not committed" notes in the Phase 3 sections. Step 3, the push, is done (see "Phase 3 push"). The approved reply-limit fix is built, passes offline and, at the owner's request, is committed locally on `main` (this supersedes the "not committed" notes about it); the entry point is closed. Next, each with its own approval: push (redeploys both apps); the owner sets a **new** `OWNER_RUN_ID` and `OWNER_RUN_TOKEN` and redeploys; the challenge (the earlier one if its link has not expired); preflight; private balance check and paid approval; one run; disable and `closed`. Do not run paid calls to debug. G2 is not passed; do not start Phase 4. Follow the order in the checkpoint C plan. Before any paid call the owner privately confirms the exact key expiry and remaining balance. `RUNS_PAUSED` stays true throughout. No commit or push without approval.
+Live-test step 1 is built (see "Phase 3 checkpoint C, step 1") and, at the owner's request, committed locally on `main` (step 2); this supersedes the "not committed" notes in the Phase 3 sections. Step 3, the push, is done (see "Phase 3 push"). The approved reply-limit fix is built, passes offline and, at the owner's request, is committed and pushed (see "Fix push"; this supersedes the "not committed" notes about it); the entry point is closed. Live run 2 ended PARTIAL (see "Live run 2"); its fix is built and passes offline. **The entry point is still enabled by owner decision; its consumed run ID cannot start another paid run.** The repair-policy change is approved and built and, at the owner's request, the run 2 fix is committed locally on `main` (this supersedes the "not committed" notes about it). Next, each with its own approval: push; then a new `OWNER_RUN_ID` (the token may be kept) and redeploy; a fresh challenge; preflight; private balance check and paid approval; one run. Disable and run `closed` when testing ends. Do not run paid calls to debug. G2 is not passed; do not start Phase 4. Follow the order in the checkpoint C plan. Before any paid call the owner privately confirms the exact key expiry and remaining balance. `RUNS_PAUSED` stays true throughout. No commit or push without approval.
 
 ## Superseded: next action after Phase 2 (history)
 Phase 2 is complete. Committing these records and pushing them each need owner approval (a push redeploys both apps). Do not start Phase 3 until the owner asks.

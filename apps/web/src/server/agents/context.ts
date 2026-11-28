@@ -16,7 +16,7 @@ const MAX_OPTION = 16;
  * How many inputs each role is asked for. Fewer than the contract's twelve, so that a reply fits its
  * output cap; a longer reply that still arrives complete is accepted up to the contract limit.
  */
-export const REQUESTED_BATCH = { experiment: 8, adversarial: 10 } as const;
+export const REQUESTED_BATCH = { experiment: 6, adversarial: 10 } as const;
 const CUT_OFF = 'MODEL_TRUNCATED';
 /** The fewest rows worth asking about. Below this the context is reported as not fitting. */
 const MIN_ROWS = 4;
@@ -117,9 +117,12 @@ export interface EvidenceContext {
   readonly repair?: string;
 }
 
+/** The last thing read before answering, after any amount of evidence. */
+const REPLY_NOW = 'Reply now with only the JSON object. Start with {';
+
 const messagesFor = (role: AgentRole, lines: readonly string[]): ChatMessage[] => [
   { role: 'system', content: systemPrompt(role) },
-  { role: 'user', content: lines.join('\n') },
+  { role: 'user', content: [...lines, REPLY_NOW].join('\n') },
 ];
 
 const fits = (role: AgentRole, messages: readonly ChatMessage[]): boolean =>

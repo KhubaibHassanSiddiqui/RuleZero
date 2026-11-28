@@ -7,6 +7,7 @@ import {
   createModelPort,
   normalizeUsage,
   readGatewayCost,
+  readReasoningTokens,
   type CreateCompletion,
 } from '../../src/server/infrastructure/model/litellm-gateway';
 import type { AgentRole } from '../../src/server/config/models';
@@ -76,9 +77,19 @@ describe('gateway adapter', () => {
       text: '{}',
       finishReason: 'stop',
       usage: { promptTokens: 30, completionTokens: 12, totalTokens: 42 },
+      reasoningTokens: null,
       usageComplete: true,
       cost: { microUsd: 123, source: 'gateway-response-header' },
     });
+  });
+
+  it('records reported reasoning tokens without adding them to any total', async () => {
+    const usage = { ...USAGE, completion_tokens_details: { reasoning_tokens: 7 } };
+    const { complete } = harness(() => Promise.resolve(reply({ choices: ok.choices, usage })));
+    expect(await complete()).toMatchObject({ reasoningTokens: 7, usage: { completionTokens: 12, totalTokens: 42 } });
+    for (const bad of [{ reasoning_tokens: -1 }, { reasoning_tokens: 'many' }, null]) {
+      expect(readReasoningTokens({ completion_tokens_details: bad })).toBeNull();
+    }
   });
 
   it('reads a cost header only as a plain number, rounded up', () => {
@@ -164,6 +175,7 @@ describe('gateway adapter', () => {
       correlationId: 'res-1',
       durationMs: expect.any(Number) as number,
       usage: UNKNOWN,
+      reasoningTokens: null,
       usageComplete: false,
       finishReason: null,
       cost: null,

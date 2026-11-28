@@ -65,6 +65,11 @@ interface DispatchRecord {
   readonly durationMs: number;
   /** Kept for every reply that carried it, including rejected ones. */
   readonly usage: ModelUsage;
+  /**
+   * Output tokens the gateway reports as reasoning: already inside the completion count, and not in
+   * the reply text. Null when not reported.
+   */
+  readonly reasoningTokens: number | null;
   /** False when any usage number is missing: the dispatch then counts as unknown. */
   readonly usageComplete: boolean;
   readonly finishReason: string | null;

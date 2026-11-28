@@ -159,7 +159,8 @@ describe('worst-case contexts fit the request limit', () => {
     if (field) field.label = 'a\u0000b\nc‮d e';
     const text = buildDiscoveryContext(snapshot)?.messages[1]?.content ?? '';
     expect(text).toContain('"label":"a b c d e"');
-    expect(text.split('\n')).toHaveLength(3);
+    expect(text.split('\n')).toHaveLength(4);
+    expect(text.split('\n').at(-1)).toBe('Reply now with only the JSON object. Start with {');
   });
 });
 
@@ -192,13 +193,38 @@ describe('reply sizes against the output caps (estimated at the measured density
     );
   });
 
+  /**
+   * Live run 2: a cut-off reply of 691 characters used all 500 tokens. At the 2.6 characters per
+   * token of the accepted reply after it, about 235 tokens are not explained by the visible text.
+   */
+  const UNEXPLAINED_TOKENS = 235;
+
+  it('a typical requested Experiment batch leaves room for the unexplained tokens of live run 2', () => {
+    const inputs = Array.from({ length: REQUESTED_BATCH.experiment }, () => ({
+      amountCents: 5_000,
+      membership: 'standard',
+      region: 'domestic',
+      weekend: false,
+    }));
+    const typical = JSON.stringify(envelope('experiment', 'propose_batch', { inputs }));
+    expect(Math.ceil(typical.length / 2.6) + UNEXPLAINED_TOKENS).toBeLessThanOrEqual(
+      MODEL_ROUTES.experiment.maxOutputTokens,
+    );
+  });
+
+  it('KNOWN LIMIT: six of the widest inputs, at 2.25 characters per token, leave less than that', () => {
+    expect(batchOf('experiment', REQUESTED_BATCH.experiment) + UNEXPLAINED_TOKENS).toBeGreaterThan(
+      MODEL_ROUTES.experiment.maxOutputTokens,
+    );
+  });
+
   it.each(['experiment', 'adversarial'] as const)('the batch asked of %s fits with at least a tenth to spare', (role) => {
     expect(batchOf(role, REQUESTED_BATCH[role])).toBeLessThanOrEqual(MODEL_ROUTES[role].maxOutputTokens * 0.9);
   });
 
   it('a batch of twelve does not fit the Experiment cap, which is why fewer are asked for', () => {
     expect(batchOf('experiment', 12)).toBeGreaterThan(MODEL_ROUTES.experiment.maxOutputTokens);
-    expect(REQUESTED_BATCH).toEqual({ experiment: 8, adversarial: 10 });
+    expect(REQUESTED_BATCH).toEqual({ experiment: 6, adversarial: 10 });
   });
 
   const reply = (candidate: unknown) => estimate(envelope('hypothesis', 'propose_models', { candidates: [candidate] }));
@@ -241,7 +267,7 @@ describe('asking again after a cut-off reply', () => {
   };
 
   it.each([
-    ['experiment', 8, 4],
+    ['experiment', 6, 3],
     ['adversarial', 10, 5],
     ['experiment', 1, 1],
   ] as const)('asks %s for at most half of %i inputs', (role, asked, half) => {

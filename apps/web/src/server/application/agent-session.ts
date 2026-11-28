@@ -1,5 +1,5 @@
 // One agent decision at a time: check the budget, build the context, dispatch through the budgeted
-// model, validate, and at most once per run ask for a malformed reply again. A transport failure is
+// model, validate, and ask for a malformed reply again at most once per step. A transport failure is
 // never retried: the dispatch may have been billed.
 import {
   describeReply,
@@ -28,7 +28,8 @@ const PLANNED_REQUEST_BYTES = 6_000;
 /** An estimate, never reported as usage. Live run 1 measured about 3 request bytes per input token. */
 const ESTIMATED_BYTES_PER_TOKEN = 3;
 
-export const MAX_REPAIRS_PER_RUN = 1;
+/** Owner-approved: one repair for each agent step, within this and every other run limit. */
+export const MAX_REPAIRS_PER_RUN = 2;
 
 export interface DispatchRecord {
   readonly correlationId: string;
@@ -42,6 +43,8 @@ export interface DispatchRecord {
   /** As the gateway reported it; null values are unknown. */
   readonly usage: ModelUsage;
   readonly usageComplete: boolean;
+  /** Part of the completion tokens that the gateway reports as reasoning; null when not reported. */
+  readonly reasoningTokens: number | null;
   readonly cost: GatewayCost | null;
   readonly finishReason: string | null;
   readonly outcome: 'OK' | ModelFailureCode;
@@ -109,6 +112,8 @@ export function createAgentSession(options: AgentSessionOptions) {
     build: (repair?: string) => BuiltContext | null;
     accept: (decision: Decision<R>) => Promise<Acceptance<T>> | Acceptance<T>;
     signal: AbortSignal;
+    /** Further condition on a repair, for a step that must not use up what later steps need. */
+    mayRepair?: () => boolean;
   }): Promise<StepResult<R, T>> {
     const { role, signal } = step;
     const fail = (code: string, stop: boolean): StepResult<R, T> => ({ ok: false, code, stop });
@@ -147,6 +152,7 @@ export function createAgentSession(options: AgentSessionOptions) {
         tokenBound,
         usage: result.usage,
         usageComplete: result.usageComplete,
+        reasoningTokens: result.reasoningTokens,
         cost: result.cost,
         finishReason: result.finishReason,
         outcome: result.ok ? ('OK' as const) : result.code,
@@ -207,7 +213,11 @@ export function createAgentSession(options: AgentSessionOptions) {
 
       record({ ...entry, rejection, rejectedReply });
       events.emit('warning', { code: rejection.slice(0, 80), message: `${role} reply rejected` });
-      if (!repairable || repairs >= MAX_REPAIRS_PER_RUN || signal.aborted) return fail(rejection, false);
+      const repairedAlready = repairNote !== undefined;
+      if (!repairable || repairedAlready || repairs >= MAX_REPAIRS_PER_RUN || signal.aborted) {
+        return fail(rejection, false);
+      }
+      if (step.mayRepair && !step.mayRepair()) return fail(rejection, false);
       repairs += 1;
       repairNote = rejection;
     }
