@@ -32,10 +32,12 @@ Read CLAUDE.md and PROMPT.md. Only check tasks with actual evidence. G0–G5 in 
   - Evidence: **G2 PASSED** on live run 3 (`86912ea`). It was the third approved run: runs 1 and 2 failed and were reproduced offline before the next one. Reliability concerns remain open. The temporary entry point is still to be disabled.
 
 ## Phase 4 — durable backend (3h)
-- [ ] P4.1 Complete Redis repository/lease scripts, owner sessions, idempotency, global/phase accounting, stale recovery and cancellation race tests. No memory-based production quota.
-- [ ] P4.2 HTTP create/execute/GET/events/cancel/compare/export, held invocation, independent polling, error handling. No background worker.
+- [x] P4.1 Complete Redis repository/lease scripts, owner sessions, idempotency, global/phase accounting, stale recovery and cancellation race tests. No memory-based production quota.
+  - Evidence: offline concurrency, failure and security tests; owner-run real-Redis verification (ledger 28/28, run state 38/38; contention from one process, not separate instances). A late-fence admission defect was found in review and fixed with a regression test.
+- [x] P4.2 HTTP create/execute/GET/events/cancel/compare/export, held invocation, independent polling, error handling. No background worker.
+  - Evidence: local end-to-end over HTTP (real Chromium and LegacyMart, scripted model, emulated Redis); 30/30 hosted checks while paused. Execute, compare and held polling are **not** shown on the deployment.
 - [ ] P4.3 Holdout (fresh context, unseen, frozen hash), manual compare, JSON evidence export, actual independent score and failure cases; G3.
-  - Phase 4 state (2026-11-28): P4.1-P4.3 are built with offline tests only (emulated Redis, scripted model). The real-Redis verification passed on its second run (owner-run). **Unchecked:** no executing run is shown hosted, G3 is not passed. See IMPLEMENTATION_STATUS.md "Phase 4 checkpoint C" (deployed as 2335332; hosted paused checks passed 30/30).
+  - Phase 4 state (2026-11-28): P4.1-P4.3 are built with offline tests only (emulated Redis, scripted model). The real-Redis verification passed on its second run (owner-run). **Unchecked:** no executing run is shown hosted, G3 is not passed. P4.3 stays unchecked: its G3 gate is not passed. The owner closed Phase 4 on 2026-11-29 with this carried forward; see IMPLEMENTATION_STATUS.md "Phase 4 close-out".
 
 ## Phase 5 — premium frontend (4h)
 - [ ] P5.1 Landing/target setup, responsive shell, dark design tokens, accessible controls.
