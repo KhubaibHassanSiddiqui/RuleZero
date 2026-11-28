@@ -6,7 +6,7 @@ Do not mark items done from planned work. No credentials, plaintext judge challe
 | 0 | **Complete; G0 PASSED 2026-11-27** (with accepted deferrals) | hosted evidence on `0c54457` | Local gate, CI, `verify:g0` 15/15 and removal 2/2 | See "G0: PASSED" |
 | 1 | **Complete; G1 PASSED 2026-11-27** | `88546e9`, pushed | Local gate, CI, owner private-window check | None for Phase 1 |
 | 2 | **Complete 2026-11-28** (limitations recorded; no named gate) | `eeefb94`, pushed | Local gate, CI, hosted checks 28/28, removal 6/6 | None for Phase 2; diagnostic code removal blocks release |
-| 3 | **In progress: live run 1 FAILED (`MODEL_TRUNCATED`); G2 NOT passed. Fix built offline; entry point closed** | `38a8f00` pushed; second fix committed locally, **not pushed** | "Live run 2", "Fix after live run 2" | Push approval; entry point still enabled |
+| 3 | **G2 PASSED 2026-11-28** (live run 3, after two failed runs); one close-out step open | `86912ea`, pushed; G2 records committed locally, **not pushed** | "G2: PASSED" | Disable the temporary entry point (step 8) |
 | 4 | Not started | — | — | — |
 | 5 | Not started | — | — | — |
 | 6 | Not started | — | — | — |
@@ -127,6 +127,51 @@ The owner asked for needed fixes. No limit, output cap, contract, parsing rule o
 - **Not verified:** whether either real model now complies. Only a new approved run can show it.
 - **Repair policy (owner-approved 2026-11-28; was an open decision):** one repair per decision step and at most 2 per run, within the same 12 dispatches and 40,000 tokens; docs/04 and docs/13 now say so. This supersedes "at most one repair per run" above. In addition, the optional extra Experiment step is repaired only while a revision and a further challenge still fit. Which failures may be repaired is unchanged, and nothing is retried after a transport failure. Tests cover two repairs and no third, one per step, and that guard; the earlier one-per-run test was replaced to match. The live-run-2 reproduction now shows Hypothesis getting its own repair, both when it fails and when it complies. Final code: lint, typecheck, build and `verify:trace` pass; unit 499/499, integration 189/189; browser 110/110, Playwright 14/14; audit, secret checks (16/16, 216 files, history) and whitespace clean.
 - Development calls charged by the two runs: 7 by the ledger's rules (3 + 4; counters not read), besides the two Phase 0 smoke calls already allowed for.
+
+### Second fix push (owner-approved, 2026-11-28)
+Supersedes the "not pushed" and "not deployed" notes about the run 2 fix and repair policy.
+- Before it: approved push URL; repository public, user-owned, not a fork (public API); remote `main` at `38a8f00`, local one commit ahead with a clean tree. The pre-push history scan passed; remote `main` then matched `86912ea968b23c4e8d01d12838ef52f9180f0697`.
+- `ci` run 46128548259 and `secret-scan` run 46128548265 succeeded; both jobs had no unsuccessful step (18 and 10 steps). CI logs were not read. Vercel reported both deployments completed.
+- By request at 14:05 local: web health 200 paused; target health 200, `/spike` and `/editor` 200; `/api/owner-run` POST for all three actions, without a token and with a made-up one, 404 empty; three web and three target diagnostic endpoints 404 empty.
+- The `OWNER_RUN_*` values were left in place by the owner (not read or verified), so the entry point should be treated as enabled for the token holder. No gateway or paid request was made.
+- These records are not committed.
+
+### Preflight for run 3 (owner-run, owner-reported, 2026-11-28)
+- First attempt: **NOT READY**, only `approvalUnused` failed (8/9 passed): the configured run ID already had a claim or run record. No completion was requested and nothing was consumed. The reason the old ID was in effect was not reported.
+- Second attempt, after the owner corrected it: **9/9 PASS, READY**; controls seen: 4 fields, 1 action, 1 output. Neither pasted output held a token or URL, and run times were not reported. Whether a fresh challenge was used was not reported.
+- This is a real-Redis sign that a used one-time ID is reported as used. It exercises none of the reply fix.
+- **Run 3 approval:** the owner then chose "Checked, approve run" (private balance check; value not shared). One run only. Its result is not yet reported. (Reported: see "G2: PASSED".)
+
+## G2: PASSED (2026-11-28, live run 3, deployment of `86912ea`)
+G2 (docs/09, TASKS): a real agent-selected batch, a valid model, real adversarial feedback, and verified essential stages and usage. All are shown by one hosted run. **This is one run on one synthetic challenge: not a benchmark, not proof that the model equals the target, and not permission for public paid use.**
+
+**Sources.** Owner-run and owner-reported: the approval, the run and its printed output. Checked by the automated session from the **shareable evidence file** (costs withheld; the private cost file was not opened): a temporary check, deleted after one run, recomputed results with this repository's contracts, evaluator, hash and sampler. That is not a second implementation, and the evidence was produced by the deployed app itself. The target was not re-queried; ledger counters, Vercel logs and variables were not read.
+
+**Checks that passed:** all 104 events match the run-event contract in order, none dropped, one final `run_ended`; the verification summary matches its contract; all 9 dispatches had the assigned alias, a unique correlation ID, complete usage and settlement `OK`, with sums equal to 15,706; requests within 7,500 bytes and every held token bound above real usage; each accepted call has one matching agent decision; every training observation follows an agent batch decision; one freeze, no agent decision or training after it, all holdout after it; holdout inputs distinct and never a training input; **the recorded seed reproduces the same 30 holdout inputs in order**; the frozen hash, all 30 predictions and the summary recompute as reported; the frozen model matches 24/24 training observations; all 6 counterexamples are real adversarial observations that differ from the refuted candidate's recomputed prediction; a Hypothesis decision follows them; the file holds no challenge path or target address.
+
+| Item | Result |
+|---|---|
+| Run | `80811c03-3580-4354-ab57-141c2e155dd4`, first event 09:12:58 UTC; `COMPLETE`, no error or cut-off; finalize `OK`; 46.1 s of the 180 s |
+| Calls | **9** of 12, 2 of them repairs; **15,706** of 40,000 reported tokens; reasoning tokens reported 0 on every call shown |
+| Aliases | discovery and experiment `claude-haiku`; hypothesis and adversarial `claude-sonnet-5-5` |
+| Sequence | discovery, experiment, hypothesis, adversarial (round 1); experiment (cut off, repaired); hypothesis; adversarial (cut off, repaired) (round 2) |
+| Target | 24 training attempts of 70 (15 of them fresh adversarial probes) and 30 holdout of 30; 54 total |
+| Learning | 2 candidates; round 1 challenge: 10 new probes, **6 counterexamples**; **1 revision**, training fit 12/19 to 19/19 on the same evidence; round 2 challenge: 5 new probes, no mismatch |
+| Frozen model | hash `e3a722b8b8abc317601953ef98b7ad07ea20a7579b94c87dd987186fea3d96bb` (rules not recorded here) |
+| Holdout | **30/30 exact, accuracy 1.0**; attempted 30, valid 30, target errors 0, missing 0; all 8 category combinations; 16 stratified, 8 boundary, 6 uniform |
+| Cost | Every call carried the gateway cost header (evidence cost source `provider`). Amounts stay in the owner's private file; **not reconciled with organizer billing** |
+
+**Reliability concerns, open (relevant before any further paid use and before judging):**
+- 2 of 9 calls were cut off. **Both repairs the run allows were used**; one more unusable reply would have ended inference.
+- The cut-off Experiment reply held only 102 characters yet used all 500 output tokens, with 0 reasoning tokens reported. Those output tokens are **unexplained**; the earlier reasoning-token idea is not supported by what the gateway reports. The reply-size model in the tests does not predict this.
+- The cut-off Adversarial reply used 650 tokens for 821 characters. The accepted round-2 Hypothesis reply used 1,166 of 1,200 tokens (97%): little room for a larger model.
+- Request bytes per input token were 2.61-3.09, so 3 is not conservative for every call; the bytes + 256 reservation bound held.
+- Success took three runs. Runs 1 and 2 are recorded above; each failure was reproduced offline as far as its saved diagnostics allowed before the next approved run. Paid dispatches over the three: 3 + 4 + 9 = 16 development calls charged by the ledger's rules.
+- Whether run 3 used a fresh challenge was not reported. The automated session had seen some observed prices of an earlier challenge and put none into prompts, tests or code.
+
+**Completion gate on `86912ea`** (only this file changed in the tree): frozen install, lint, typecheck, build and `verify:trace` (three routes) pass; unit 499/499; integration 189/189; browser 110/110; Playwright 14/14; `audit --prod` no known vulnerabilities; secret protection 16/16, 216 publishable files and history clean; whitespace clean. The earlier one-time integration failure did not recur and remains unexplained.
+
+**Still open for Phase 3:** step 8. The owner has kept the `OWNER_RUN_*` values; the used run ID cannot start another paid run, but the token holder can still call `preflight` and `cancel`. The entry point must be disabled and `closed` passed. **Not done, by design:** durable evidence (it exists only in the owner's local file), manual comparison and export, the route duration limit as a Phase 4 item, cost reconciliation, independent security and budget testing, and removal of all temporary code before release. `RUNS_PAUSED` stays true.
 
 ## Phase 2 records push (supplied by the owner from the previous session)
 Not re-checked in the Phase 3 session, apart from local `main` being at `1b79cf0` with a clean tree at its start.
@@ -664,7 +709,7 @@ Node 26.13.1 (`engines` 26.x; Vercel docs list 26.x as available and default, ch
 5. Gateway: exact aliases via `/models`, approved tiny smoke, usage/`max_tokens` behaviour, verified rates or approved call caps, remaining balance and key expiry.
 
 ## Next action
-Live-test step 1 is built (see "Phase 3 checkpoint C, step 1") and, at the owner's request, committed locally on `main` (step 2); this supersedes the "not committed" notes in the Phase 3 sections. Step 3, the push, is done (see "Phase 3 push"). The approved reply-limit fix is built, passes offline and, at the owner's request, is committed and pushed (see "Fix push"; this supersedes the "not committed" notes about it); the entry point is closed. Live run 2 ended PARTIAL (see "Live run 2"); its fix is built and passes offline. **The entry point is still enabled by owner decision; its consumed run ID cannot start another paid run.** The repair-policy change is approved and built and, at the owner's request, the run 2 fix is committed locally on `main` (this supersedes the "not committed" notes about it). Next, each with its own approval: push; then a new `OWNER_RUN_ID` (the token may be kept) and redeploy; a fresh challenge; preflight; private balance check and paid approval; one run. Disable and run `closed` when testing ends. Do not run paid calls to debug. G2 is not passed; do not start Phase 4. Follow the order in the checkpoint C plan. Before any paid call the owner privately confirms the exact key expiry and remaining balance. `RUNS_PAUSED` stays true throughout. No commit or push without approval.
+G2 passed (see "G2: PASSED"). To close Phase 3: the owner deletes both `OWNER_RUN_*` variables, redeploys and runs `pnpm.cmd owner:run closed` with the current token, and records run 3's spending privately. Then, each with its own approval, commit and push these records. **No further paid run is planned or approved.** Do not start Phase 4 until the owner asks. For Phase 4: full transactional persistence, settlement, fencing, reconciliation and the run route's duration limit. Before public paid use: reconcile gateway costs with organizer billing, and address the reply-limit reliability concerns recorded under "G2: PASSED". Before public release: independently test all security and budget gates. Before release: remove all diagnostic routes, the temporary entry point, their secrets and obsolete spike code. `RUNS_PAUSED` stays true.
 
 ## Superseded: next action after Phase 2 (history)
 Phase 2 is complete. Committing these records and pushing them each need owner approval (a push redeploys both apps). Do not start Phase 3 until the owner asks.

@@ -24,12 +24,12 @@ Read CLAUDE.md and PROMPT.md. Only check tasks with actual evidence. G0–G5 in 
   - Evidence (local only): experiment and scoring tests; integration test against the built LegacyMart through its UI. Optional boundary search and disagreement not built.
 
 ## Phase 3 — agents (4h)
-- [ ] P3.1 Server-only LiteLLM adapter, model routing Haiku/Sonnet, max_tokens, structured decisions, sanitized usage, no auto retry; fake adapter tests and Redis pre-dispatch reservation already active for real calls.
-  - Progress (uncommitted): adapter, structured decisions, usage records and paid-ledger reservation pass offline; the ledger Lua passed one owner-run real-Redis check (IMPLEMENTATION_STATUS.md, Phase 3 sections). Not exercised against the real gateway; box left open pending review and the live run.
-- [ ] P3.2 Discovery -> Experiment -> Hypothesis -> Adversarial -> revision with actual observations, bounded loops/deadline, cancellation; independent freeze and holdout core.
-  - Progress (local only, uncommitted, scripted model replies): built and passing offline, including falsify-and-revise on a real test-only UI (IMPLEMENTATION_STATUS.md "Phase 3 checkpoint B"). Awaiting owner review.
-- [ ] P3.3 One approved real run, log real counterexample/revision if found, actual metrics; G2. No more paid debugging until offline failure reproduced.
-  - Live run 1 (2026-11-28, `2fd9d0e`) FAILED with `MODEL_TRUNCATED` after 3 paid calls; no experiment ran. G2 not passed (IMPLEMENTATION_STATUS.md "Live run 1").
+- [x] P3.1 Server-only LiteLLM adapter, model routing Haiku/Sonnet, max_tokens, structured decisions, sanitized usage, no auto retry; fake adapter tests and Redis pre-dispatch reservation already active for real calls.
+  - Evidence: offline tests and CI on `86912ea`; owner-run real-Redis ledger check (ledger Lua unchanged since); hosted run 3 with 9 calls reserved and settled through the ledger, assigned aliases and complete usage (IMPLEMENTATION_STATUS.md "G2: PASSED").
+- [x] P3.2 Discovery -> Experiment -> Hypothesis -> Adversarial -> revision with actual observations, bounded loops/deadline, cancellation; independent freeze and holdout core.
+  - Evidence: offline limit, cancellation and failure tests; falsify-and-revise on a test-only UI; hosted run 3 with 6 real counterexamples, 1 revision, freeze and 30/30 holdout on one challenge. Cancellation and deadline were tested offline only.
+- [x] P3.3 One approved real run, log real counterexample/revision if found, actual metrics; G2. No more paid debugging until offline failure reproduced.
+  - Evidence: **G2 PASSED** on live run 3 (`86912ea`). It was the third approved run: runs 1 and 2 failed and were reproduced offline before the next one. Reliability concerns remain open. The temporary entry point is still to be disabled.
 
 ## Phase 4 — durable backend (3h)
 - [ ] P4.1 Complete Redis repository/lease scripts, owner sessions, idempotency, global/phase accounting, stale recovery and cancellation race tests. No memory-based production quota.
