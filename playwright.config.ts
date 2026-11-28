@@ -21,6 +21,8 @@ const noSecrets = {
 
 export default defineConfig({
   testDir: 'e2e',
+  // The UI tests have their own configuration: playwright.ui.config.ts.
+  testIgnore: 'ui/**',
   forbidOnly: ci,
   retries: 0,
   workers: 1,

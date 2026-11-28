@@ -26,6 +26,8 @@ jobs:
       - run: pnpm test:unit
       - run: pnpm test:integration
       - run: pnpm build
+      # Fails if server code, secret names or a fixed target origin reach the files browsers receive.
+      - run: pnpm verify:client
       # Fails if a file the browser function needs is missing from its traced output.
       - run: pnpm verify:trace
       - run: pnpm exec playwright install --with-deps chromium

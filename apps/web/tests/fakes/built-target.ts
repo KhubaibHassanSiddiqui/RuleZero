@@ -21,7 +21,8 @@ export function shut(server: Server): Promise<void> {
   });
 }
 
-export async function startBuiltTarget() {
+/** `handoffOrigin`: the one origin LegacyMart's hand-off page may answer; by default the page is absent. */
+export async function startBuiltTarget(options: { handoffOrigin?: string } = {}) {
   const probe = createServer();
   const targetPort = await listen(probe);
   await shut(probe);
@@ -59,7 +60,7 @@ export async function startBuiltTarget() {
         NEXT_TELEMETRY_DISABLED: '1',
         TARGET_PUBLIC_ORIGIN: origin,
         TARGET_CHALLENGE_KEY: randomBytes(32).toString('base64'),
-        RULEZERO_PUBLIC_ORIGIN: '',
+        RULEZERO_PUBLIC_ORIGIN: options.handoffOrigin ?? '',
         LITELLM_API_KEY: '',
         UPSTASH_REDIS_REST_TOKEN: '',
         KV_REST_API_TOKEN: '',

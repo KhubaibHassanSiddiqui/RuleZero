@@ -44,3 +44,22 @@ test('the API routes fail closed without configuration', async ({ request }) => 
     expect(response.headers()['set-cookie']).toBeUndefined();
   }
 });
+
+test('the built web app without configuration shows live discovery as unavailable', async ({ page }) => {
+  const posts: string[] = [];
+  page.on('request', (request) => {
+    if (request.method() !== 'GET') posts.push(request.url());
+  });
+  await page.goto(WEB);
+  await expect(page.locator('.service[data-health="unavailable"]')).toBeVisible();
+  await expect(page.getByText('Live discovery is temporarily unavailable')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Start Discovery', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Open LegacyMart challenge window' })).toBeDisabled();
+  // The origin is read when the page is rendered, from the server's environment.
+  await expect(page.getByRole('link', { name: /Open LegacyMart’s editor/ })).toHaveAttribute('href', `${TARGET}/editor`);
+  await expect(page.getByRole('heading', { name: 'What we can verify' })).toBeVisible();
+  await page.goto(`${WEB}/run/00000000-0000-4000-8000-000000000000`);
+  await expect(page.getByText('Reading the run…')).toBeVisible();
+  // Only the session is ever asked for; nothing that starts or changes a run.
+  expect(posts.every((url) => url === `${WEB}/api/session`)).toBe(true);
+});

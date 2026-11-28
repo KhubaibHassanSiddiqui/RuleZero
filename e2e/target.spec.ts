@@ -297,7 +297,21 @@ test('the quote form works by keyboard and neither page overflows a phone screen
   await context.close();
 });
 
+/**
+ * Owner-approved (Phase 5): one name is both a LegacyMart setting and a field of the public rule
+ * language, which the web app must name to check and show a rule model. It is allowed in the web
+ * app only. It carries no value, and it stays forbidden in LegacyMart's own client files.
+ */
+const PUBLIC_RULE_FIELD = 'discountCapBps';
+
 test('built client assets contain no settings, presets, key names or token code', () => {
+  // The exception holds only while the name is a public field of the rule model contract.
+  const contract = JSON.parse(readFileSync(join('contracts', 'rule-model.schema.json'), 'utf8')) as {
+    properties: Record<string, unknown>;
+  };
+  expect(Object.keys(contract.properties)).toContain(PUBLIC_RULE_FIELD);
+  expect(PRIVATE_STRINGS).toContain(PUBLIC_RULE_FIELD);
+
   for (const app of ['target', 'web']) {
     const root = join('apps', app, '.next', 'static');
     expect(existsSync(root)).toBe(true);
@@ -307,6 +321,7 @@ test('built client assets contain no settings, presets, key names or token code'
       expect(file.name.endsWith('.map'), file.name).toBe(false);
       const content = readFileSync(join(file.parentPath, file.name), 'utf8');
       for (const text of PRIVATE_STRINGS) {
+        if (app === 'web' && text === PUBLIC_RULE_FIELD) continue;
         // The web app legitimately names its own server variables; none is the target key.
         expect(content.includes(text), `${app}/${file.name}: ${text}`).toBe(false);
       }

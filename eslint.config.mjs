@@ -50,6 +50,28 @@ export default tseslint.config(
     },
   },
   {
+    // The browser bundle: no server module and no Node module may reach it. Shapes both sides need
+    // live in src/shared. scripts/verify-client-bundle.mjs checks the built output.
+    files: ['apps/web/src/client/**/*.{ts,tsx}', 'apps/web/src/shared/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              regex: '(^|/)server(/|$)|^server-only$|^node:',
+              message: 'Client and shared code must not import server or Node modules.',
+            },
+            {
+              regex: '(@rulezero/target|apps/target|(^|/)\\.\\./target/|fixtures/hidden-challenges)',
+              message: 'RuleZero must not import LegacyMart code or challenge answers.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     files: ['**/*.mjs'],
     languageOptions: {
       globals: { process: 'readonly', console: 'readonly', Buffer: 'readonly', fetch: 'readonly', AbortSignal: 'readonly', URL: 'readonly', Response: 'readonly' },

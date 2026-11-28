@@ -8,9 +8,88 @@ Do not mark items done from planned work. No credentials, plaintext judge challe
 | 2 | **Complete 2026-11-28** (limitations recorded; no named gate) | `eeefb94`, pushed | Local gate, CI, hosted checks 28/28, removal 6/6 | None for Phase 2; diagnostic code removal blocks release |
 | 3 | **Complete; G2 PASSED 2026-11-28** (live run 3, after two failed runs; entry-point close-out owner-reported; reliability concerns recorded) | `86912ea` (code); G2 records `db163fb` pushed (owner-approved, 2026-11-28): `ci` run 46129986090 and `secret-scan` run 46129986144 succeeded, both apps deployed; at 14:37 local web 200 paused, target 200, `/api/owner-run` and diagnostic routes 404 without a token the close-out was later pushed as `3f1d2d2`, see "Phase 3 close-out push" | "G2: PASSED" | None for Phase 3; temporary code removal blocks release |
 | 4 | **Closed by owner instruction 2026-11-29: backend built, deployed and checked; G3 NOT passed** (no executing run on the deployment) | `2335332` (code) and the records after it | See "Phase 4 close-out" | G3 evidence of a hosted executing run is carried forward as release blocker 5 |
-| 5 | Not started | — | — | — |
+| 5 | **Frontend built; G4 UI passed on local evidence only (2026-11-29), with one open intermittent test failure.** Committed locally, not pushed or deployed | The commit that adds this line | See "Phase 5" | Push needs approval; G3 still not passed |
 | 6 | Not started | — | — | — |
 | 7 | Not started | — | — | — |
+
+## Phase 5: frontend (2026-11-29, Windows 11; local only; not pushed or deployed)
+**Committed locally with owner approval: the commit that adds this line. Not pushed.** The gate below ran on the committed code; after it only these records changed.
+The owner approved the checkpoint A plan and approvals A1-A5 ("Approve all"). No dependency was added; the lockfile, `contracts/`, LegacyMart's code, API behaviour, server infrastructure, Redis scripts and security headers are unchanged, so the real-Redis result still applies. No paid, gateway, hosted or Redis request was made, nothing was downloaded, no variable was read or changed. Phase 6 has not been started.
+
+**Evidence labels.** Everything below is **local**. "Local test doubles" means: the real API handlers over **emulated Redis** with a **scripted model**, real local Chromium and the real built LegacyMart, in front of the built web app. It is not evidence about a real model, Upstash, Vercel or any hosted run. **No executing run is shown on the deployment: G3 is not passed.** While production is paused (`RUNS_PAUSED=true`), judges cannot run a live discovery.
+
+### Screens and flows
+- `/`: explanation, the three ways in (Instant Discovery; Custom Blind Challenge with the pop-up and a manual fallback; the less prominent paste form), service status, workflow and agents, scope and documented limits, data handling, recent run IDs, repository link (public: an anonymous request answered 200 on 2026-11-29).
+- `/run/[id]`: top bar, stage rail, metrics, Overview, Evidence, Models, Verification and Compare, the activity trace (side column; collapsible at 768-1199 px; a tab below 768 px), cancel dialog, export. Loading, error and not-found views.
+
+### API integration
+- One typed client (`apps/web/src/client/api/`) validates every reply with the contract schemas and keeps a refusal, a lost reply and a malformed reply apart.
+- A launch store outside React holds, in memory only, the link, an unanswered create with its idempotency key and each held execute. Only a click starts anything. Health is checked before every start and comparison.
+- One poller per run: 2 s while active, events after the cursor, ordered and de-duplicated by `seq`, no overlap, backoff, longer waits on `RATE_LIMIT`, slower when hidden or queued, stop at a terminal state. The export is read once and kept in memory; a download is a new request saved under the server's filename.
+- Browser storage holds recent run IDs with times, and the time of an unanswered create. No link, token or key.
+- Only the validated `TARGET_PUBLIC_ORIGIN` goes to the browser, from a page rendered per request. No new variable.
+
+### Code changes outside the new UI
+- Browser-safe schemas moved to `src/shared/contract/` (wire, experiment input, rule model, observation, events, snapshot, export, and the verification schema and thresholds); the old paths re-export them. An ESLint rule bars client and shared code from server and Node imports.
+- New `verify:client` (30 server markers over all served files), added to CI after `build`; shown to fail on planted markers.
+- UI tests: `playwright.ui.config.ts` and `e2e/ui/`, added to `test:e2e`. **Deviation from approval A3:** instead of `--conditions=react-server`, the config uses a Node resolve hook that maps `server-only` to the existing test stub; it cannot reach a server process. `built-target.ts` gained an optional hand-off origin.
+- **Owner-approved change to a security test** ("Narrow exception"): in `e2e/target.spec.ts`, `discountCapBps` is allowed in the **web** client only. It is a LegacyMart setting name and also a public field of `rule-model.schema.json`, which the UI must name to check and show a model. It carries no value, stays forbidden in LegacyMart's client files, and the test now requires it to be a contract property. The other 13 strings stay forbidden in both apps.
+- One test was added to `e2e/foundation.spec.ts` for the unconfigured production build (shows unavailable, starts nothing).
+
+### Gate (final code)
+| Command | Result |
+|---|---|
+| `install --frozen-lockfile --offline` | pass (offline, so nothing could be downloaded) |
+| `lint`, `typecheck`, `build` | pass; `/` and `/run/[id]` dynamic |
+| `test:unit` | 531/531 |
+| `test:integration` | 226/226 |
+| `verify:trace` | 10/10 API routes |
+| `verify:client` | pass: 16 served files, none of 30 markers |
+| `test:e2e` | third full run on final code passed: browser 107/107; Playwright 14/14; UI 36 passed, 9 screenshot tests skipped by design. **The first two full runs on final code failed**, see below |
+| `audit --prod` | no known vulnerabilities |
+| `secrets:test` | 16/16 |
+| `secrets:tree`, `secrets:history`, `git diff --check` | clean (tree, history and diff check rerun after these records) |
+
+### Open: intermittent failure in `api-http.test.ts` (recurrence of the Phase 4 one; more frequent)
+- Symptom: `UND_ERR_CONNECT_TIMEOUT` from the test's own client to its own local server (`attempted addresses: ::1, 127.0.0.1`, 10 s); in the first test of the file. No behaviour assertion failed. In one run the output also held `UND_ERR_SOCKET`.
+- Counts in this session: an earlier full gate passed 107/107. On the final code: full `test:e2e` failed 2 of 3 times (106/107 each); the `browser` project alone failed 1 of 3 (106/107); the file alone passed 13 of 13.
+- Because the chain stops at the first failure, the two Playwright parts did not run in the failed full runs.
+- **Cause not established.** The failures were seen only when the browser files ran in parallel. No leftover process from this session was running; 960 sockets were in TIME_WAIT when checked, which is not shown to be related. It was also seen in Phase 4, before this code. The test and `apps/web/tests/browser/` were not changed. It was **not** reproduced on the pre-Phase 5 commit in this session. It can fail CI on a push.
+
+### Behaviour verified through the UI (local test doubles)
+Instant, pop-up and paste entry; session; one create and one execute under a double click, concurrent calls, in-app navigation and reload; identical resend with the same key after a lost reply; refused create keeps the challenge; paused, unavailable and `NOT_READY` start nothing and nothing is retried; busy and rate limits; wrong origin, wrong window and wrong shape messages ignored (and a right one then accepted); blocked and closed pop-up; link checks; reload without gaps or a second execute; broken execute; cancel (keep, requested, cancelled, export of a cancelled run); interrupted; unusable challenge; partial with warnings; low match; unavailable and foreign run; comparison success, target failure (one used, no price, no retry), busy, lost reply, last of quota and paused; export success, failure and retry; polling stops at the end; no link in storage, URL, console or export, and sent in the create request only. Evidence filters, rules, counterexamples, verification and metrics are checked on a scripted run.
+
+**React Strict Mode (one-off, not committed):** a temporary development server ran from a copy of the web source with no env files (Next reads such files even when it does not apply them, so the app folder was not used). Three session requests where two are expected show that effects ran twice; with a double click, navigation and a reload there was exactly one challenge, one create and one execute. The copy and the temporary changes were removed.
+
+### Screenshot findings and fixes
+Local test-double screenshots at 1440, 1024 and 390 px, kept in the session scratchpad and not committed.
+Fixed: an empty color block in the metrics grid (all widths); the paste fallback broke its sentence apart; a finished run said "highest training fit so far"; counterexample flags sat in an off-screen column at 1024 px (now with the phase; the row ID stays in view while a table scrolls); the phone header, rail and metrics were too tall (compacted; a three-column rail then split "Experiment", so it has two); a run with no hypothesis reported only "no counterexample"; a mean error showed raw cents beside dollars; loose line spacing in wrapped phone metrics. Found by tests: the cancel dialog focused the **destructive** button (fixed). Found by the development server: a smooth-scroll warning (fixed).
+Left as is: on a phone the tabs start well below the first screen; wide tables scroll inside their region; later captures were reviewed on a selection of views.
+
+### Accessibility and responsive checks
+Automated, in local Chromium: keyboard-only start, cancel, tabs, compare and export; visible focus on the checked control; reduced motion; at 390x844, 1024x768, 1440x900, 720x450 and 512x384 (the last two reproduce 200% zoom by layout width; browser zoom itself was not driven): no page overflow or clipping, no text under 11 px, no checked target under 44 px (buttons, tabs, fields, summaries, filters, checkbox rows; inline text links not measured) and text contrast of at least 4.5:1 on solid backgrounds. A planted-defect test shows the audit can fail. **Not done:** screen reader, Firefox, WebKit, real touch devices, a full WCAG audit.
+
+### Design deviations from docs/07 (and mismatches with docs/06)
+- As resolved by the owner: no Replay status or API fallback mode; no budget or allowance ("Not published"); three entry paths, sample target as a link to LegacyMart's editor; documented limits during a run, effective ones from the export; no behavioral diff.
+- **Discovered UI fields and types are not shown:** neither events nor the export contain the UI snapshot or mapping. Only the recorded Discovery summary is shown.
+- No Tailwind, Lucide or shadcn/ui (A1): plain CSS with the docs/07 tokens and hand-written SVG icons; system font. At 1200 px and wider the left navigation is the vertical tab list. Evidence is two tables, training and independent. `COMPLETE` has neutral styling.
+- docs/06: the health row of its table omits `paused` (its Phase 4 note and the code have it); it lets a refreshed run view execute a queued run, where the UI requires a click, as docs/17 says.
+
+### Limitations
+- A reload loses the link and the held request; after a lost create reply the run ID cannot be recovered.
+- A comparison made on this page has no time or duration in Evidence; one that **failed** after the export was read appears under Compare, and under Evidence only after a reload.
+- After a hand-off message is accepted the listener is removed: a second link needs the window to be opened again.
+- One open viewer fits the read limit; several tabs can exceed it.
+- `verify:client` looks for markers; it does not prove that nothing else could leak.
+- Not checked on Vercel: the two new pages, their server rendering, and what a closed or reloaded tab does to a held execute.
+- The README still says there is no dashboard; it was not edited in this phase.
+
+### Production settings and blockers
+- No new variable. The web pages now also read the existing `TARGET_PUBLIC_ORIGIN`. The pop-up needs LegacyMart's `RULEZERO_PUBLIC_ORIGIN` set to the web production origin; it is owner-reported unset, was not changed, and needs an owner decision. Until then judges have the manual copy-and-paste way. Keep `RUNS_PAUSED=true`.
+- **Open release blockers; the UI resolves none:** hosted executing-run evidence (G3); no rate limit on LegacyMart's public routes; Redis quota exhaustion and no per-IP limit; gateway cost reconciliation; independent security verification; G2 reply-limit concerns and repeated-result nondeterminism (open before judging); the remaining Phase 6 tasks.
+
+### G4 UI: **PASSED on local evidence only**, with one documented open issue
+Basis (docs/09): the UI is responsive and the security negative tests pass; every command passed on the final code, `test:e2e` on its third full run; the intermittent test failure above is documented and unresolved. It is treated as noncritical because it is a connection timeout in a test's own client with no failed behaviour assertion; the owner may judge otherwise. This is **not** a hosted result, does not pass G3 and does not allow release.
 
 ## Phase 3 close-out push (supplied by the owner from the previous session)
 Results supplied by the owner at the start of the Phase 4 session; not re-checked in it, apart from local `main` being at `3f1d2d2`, clean and level with its `origin/main` tracking ref at its start. This supersedes the "not pushed" note about the Phase 3 close-out.
@@ -1055,6 +1134,8 @@ Node 26.13.1 (`engines` 26.x; Vercel docs list 26.x as available and default, ch
 5. Gateway: exact aliases via `/models`, approved tiny smoke, usage/`max_tokens` behaviour, verified rates or approved call caps, remaining balance and key expiry.
 
 ## Next action
+**Phase 5 is built, checked locally and committed locally (see "Phase 5"); it is not pushed.** Pushing (which deploys both apps) and any hosted check each need separate owner approval. `RUNS_PAUSED` stays true. Do not start Phase 6 until the owner asks. This supersedes the notes below, which are history.
+
 **Phase 4 is closed (see "Phase 4 close-out"); G3 is not passed.** Phase 5 (frontend, against docs/17-api.md) may start when the owner asks for it, preferably in a new session. `RUNS_PAUSED` stays true: a run started from any new UI will be refused with `NOT_READY` until the owner decides otherwise. This supersedes the Phase 4 notes below.
 
 **Owner decision on G3 ("Keep G3 open"):** G3 stays **not passed**. The missing hosted evidence of an executing run remains release blocker 5. No real run is planned or approved, no pause exception exists, `RUNS_PAUSED` stays true, and this decision does not approve a push or starting Phase 5. This supersedes "the owner reviews G3" below.

@@ -1,34 +1,14 @@
-// Runtime form of contracts/verification-summary.schema.json and its arithmetic. Only successful
-// comparisons enter the accuracy denominator.
-import { z } from 'zod';
+// The arithmetic of a verification summary (contracts/verification-summary.schema.json). Only
+// successful comparisons enter the accuracy denominator.
 import { categoryKey } from '../pricing/holdout';
-import { AMOUNT_MAX_CENTS, AMOUNT_MIN_CENTS, type ExperimentInput } from '../pricing/experiment-input';
+import type { ExperimentInput } from '../pricing/experiment-input';
+import {
+  MIN_SUFFICIENT_COMPARISONS,
+  verificationSummarySchema,
+  type VerificationSummary,
+} from '../../../shared/contract/verification-summary';
 
-export const MIN_SUFFICIENT_COMPARISONS = 20;
-/** docs/05: a demonstration target, never a proof. */
-export const LOW_MATCH_BELOW = 0.9;
-
-const count = z.number().int().min(0).max(30);
-const amount = z.number().int().min(AMOUNT_MIN_CENTS).max(AMOUNT_MAX_CENTS).nullable();
-
-export const verificationSummarySchema = z.strictObject({
-  attempted: count,
-  valid: count,
-  passed: count,
-  failed: count,
-  targetErrors: count,
-  accuracy: z.number().min(0).max(1).nullable(),
-  maeCents: z.number().min(0).nullable(),
-  maxErrorCents: z.number().int().min(0).max(1_000_000).nullable(),
-  coverage: z.strictObject({
-    categoryCombinations: z.number().int().min(0).max(8),
-    minAmountCents: amount,
-    maxAmountCents: amount,
-  }),
-  sufficientEvidence: z.boolean(),
-});
-
-export type VerificationSummary = z.infer<typeof verificationSummarySchema>;
+export * from '../../../shared/contract/verification-summary';
 
 /** The final result of one attempted holdout input. `actualCents` is null when the target failed. */
 export interface HoldoutOutcome {
