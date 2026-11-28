@@ -26,9 +26,10 @@ const config: NextConfig = {
   // playwright-core data such as browsers.json. Verified by scripts/verify-serverless-trace.mjs.
   // Any later route that launches a browser needs the same entries.
   outputFileTracingIncludes: {
-    '/api/spike/browser': browserRuntimeFiles,
-    '/api/spike/adapter': browserRuntimeFiles,
-    '/api/owner-run': browserRuntimeFiles,
+    // The keys are globs: `*` stands for the run ID segment, whose brackets would otherwise be read
+    // as a character class.
+    '/api/runs/*/execute': browserRuntimeFiles,
+    '/api/runs/*/compare': browserRuntimeFiles,
   },
   headers: () => Promise.resolve([{ source: '/:path*', headers: securityHeaders }]),
 };

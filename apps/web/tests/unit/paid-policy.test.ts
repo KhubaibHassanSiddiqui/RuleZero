@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { parseOwnerRunEnv, parseWebEnv } from '../../src/server/config/env';
-import { ownerRunPolicy, paidPolicy } from '../../src/server/config/paid-policy';
+import { parseWebEnv } from '../../src/server/config/env';
+import { paidPolicy } from '../../src/server/config/paid-policy';
 import { fakeWebEnv } from '../fakes/web-env';
 
 const CAPS = {
@@ -32,66 +32,6 @@ function policy(overrides: Record<string, string | undefined> = CAPS) {
   if (!result.ok) throw new Error(result.blockers.join());
   return result.policy;
 }
-
-describe('owner run exception', () => {
-  const RUN_ID = '3f1c2a9e-8b47-4d16-a0c5-7e2f9b6d4a31';
-  const values = { OWNER_RUN_ID: RUN_ID, OWNER_RUN_TOKEN: 'x'.repeat(32) };
-  const approval = () => {
-    const parsed = parseOwnerRunEnv(values);
-    if (!parsed) throw new Error('not parsed');
-    return parsed;
-  };
-  const owner = (overrides: Record<string, string | undefined>) => {
-    const env = parseWebEnv(fakeWebEnv(overrides));
-    if (!env.ok) throw new Error(env.invalid.join());
-    return ownerRunPolicy(env.config, approval());
-  };
-
-  it('is disabled by default and without both well-formed values', () => {
-    expect(parseOwnerRunEnv({})).toBeUndefined();
-    expect(parseOwnerRunEnv({ OWNER_RUN_ID: RUN_ID })).toBeUndefined();
-    expect(parseOwnerRunEnv({ OWNER_RUN_TOKEN: values.OWNER_RUN_TOKEN })).toBeUndefined();
-    expect(parseOwnerRunEnv({ ...values, OWNER_RUN_TOKEN: 'x'.repeat(31) })).toBeUndefined();
-    expect(parseOwnerRunEnv({ ...values, OWNER_RUN_TOKEN: `${'x'.repeat(32)} ` })).toBeUndefined();
-    expect(parseOwnerRunEnv({ ...values, OWNER_RUN_ID: 'run-1' })).toBeUndefined();
-    expect(parseOwnerRunEnv({ ...values, OWNER_RUN_ID: RUN_ID.toUpperCase() })).toBeUndefined();
-  });
-
-  it('works locally and in production, never on a preview or other deployment', () => {
-    expect(parseOwnerRunEnv(values)).toEqual({ runId: RUN_ID, token: values.OWNER_RUN_TOKEN });
-    expect(parseOwnerRunEnv({ ...values, VERCEL_ENV: 'production' })).toBeDefined();
-    expect(parseOwnerRunEnv({ ...values, VERCEL_ENV: 'preview' })).toBeUndefined();
-    expect(parseOwnerRunEnv({ ...values, VERCEL_ENV: 'development' })).toBeUndefined();
-  });
-
-  it('removes only the environment pause, for the approved run ID, with the same limits', () => {
-    const paused = { ...CAPS, RUNS_PAUSED: 'true' };
-    const result = owner(paused);
-    if (!result.ok) throw new Error(result.blockers.join());
-    expect(result.policy.oneTimeRunId).toBe(RUN_ID);
-    expect(result.policy).toMatchObject({
-      phase: 'development',
-      limits: policy().limits,
-      envelope: policy().envelope,
-      durationMs: policy().durationMs,
-      leaseTtlMs: policy().leaseTtlMs,
-    });
-    // The ordinary policy of the same deployment is still refused, and never one-time.
-    expect(resolve(paused)).toEqual({ ok: false, blockers: ['RUNS_PAUSED'] });
-    expect(policy().oneTimeRunId).toBeNull();
-  });
-
-  it.each([
-    ['missing caps', { DEV_MAX_MODEL_CALLS: undefined }, 'DEV_MAX_MODEL_CALLS missing'],
-    ['missing rates', { BUDGET_ENFORCEMENT_MODE: 'verified-price' }, 'SONNET_INPUT_USD_PER_MILLION missing'],
-    ['the judging phase', { BUDGET_PHASE: 'judging' }, 'owner run needs the development phase'],
-    ['an unpaused deployment', { RUNS_PAUSED: 'false' }, 'owner run needs RUNS_PAUSED=true'],
-  ])('stays closed with %s', (_label, change, blocker) => {
-    const result = owner({ ...CAPS, RUNS_PAUSED: 'true', ...change });
-    expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.blockers).toContain(blocker);
-  });
-});
 
 describe('paid run policy', () => {
   it('does not exist while runs are paused, which is the default', () => {

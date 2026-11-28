@@ -14,8 +14,7 @@ thing, a stateless quote form on a target that RuleZero is authorized to use.
 | Rule model, evaluator, hash, scoring, unseen pool | `domain/pricing/` | This pricing domain only |
 | Target catalog | `config/targets.ts` | One entry per target: allowlist and completion strategy only |
 
-The Phase 0 spike (`spike.ts`, `policy.ts`) is separate, names `/spike` directly and is removed
-before release.
+The Phase 0 spike (`spike.ts`, `policy.ts`) was separate and named `/spike` directly. It was removed in Phase 4.
 
 ## What is specific to the pricing domain
 

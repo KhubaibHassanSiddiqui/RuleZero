@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { paidRunBlockers, parseSpikeEnv, parseStorageEnv, parseWebEnv, usdToMicroUsd } from '../../src/server/config/env';
+import { paidRunBlockers, parseStorageEnv, parseWebEnv, usdToMicroUsd } from '../../src/server/config/env';
 import { fakeWebEnv } from '../fakes/web-env';
 
 function config(overrides: Record<string, string | undefined> = {}) {
@@ -97,17 +97,5 @@ describe('web environment', () => {
     expect(usdToMicroUsd('8')).toBe(8_000_000);
     expect(usdToMicroUsd('-1')).toBeUndefined();
     expect(usdToMicroUsd('1.0000001')).toBeUndefined();
-  });
-});
-
-describe('spike gate', () => {
-  const base = { SPIKE_TOKEN: 'x'.repeat(32), TARGET_PUBLIC_ORIGIN: 'http://localhost:3001' };
-
-  it('is disabled by default, with a short token, when unpaused or with a plain HTTP hosted origin', () => {
-    expect(parseSpikeEnv({})).toBeUndefined();
-    expect(parseSpikeEnv({ ...base, SPIKE_TOKEN: 'short' })).toBeUndefined();
-    expect(parseSpikeEnv({ ...base, RUNS_PAUSED: 'false' })).toBeUndefined();
-    expect(parseSpikeEnv({ ...base, VERCEL_ENV: 'production' })).toBeUndefined();
-    expect(parseSpikeEnv(base)).toEqual({ token: base.SPIKE_TOKEN, targetOrigin: base.TARGET_PUBLIC_ORIGIN });
   });
 });

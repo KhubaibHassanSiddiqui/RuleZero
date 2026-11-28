@@ -13,7 +13,7 @@ import {
 import { parseWebEnv } from '../../src/server/config/env';
 import { requestBytes, type AgentRole, type CompletionParams } from '../../src/server/config/models';
 import { paidPolicy } from '../../src/server/config/paid-policy';
-import { createModelPort } from '../../src/server/infrastructure/model/litellm-gateway';
+import { createModelPort, type CreateCompletion } from '../../src/server/infrastructure/model/litellm-gateway';
 import { contestKeyPrefix, createRunLedger } from '../../src/server/infrastructure/redis/run-ledger';
 import { memoryRedis } from './memory-redis';
 import { fakeWebEnv } from './web-env';
@@ -174,6 +174,41 @@ export const falsifyAndRevise: Scripts = {
     ),
 };
 
+/** The gateway as the real adapter sees it. An abort while a script is pending rejects, as a fetch would. */
+export function scriptedTransport(
+  scripts: Scripts,
+  requests: SeenRequest[],
+  turns: Map<AgentRole, number> = new Map(),
+  headers: Record<string, string> = {},
+): CreateCompletion {
+  return async (params, signal) => {
+    const request = readRequest(params, turns);
+    requests.push(request);
+    const aborted = new Promise<never>((_, reject) => {
+      const stop = () => {
+        reject(new Error('aborted'));
+      };
+      if (signal.aborted) stop();
+      else signal.addEventListener('abort', stop, { once: true });
+    });
+    const scripted = await Promise.race([Promise.resolve(scripts[request.role](request)), aborted]);
+    const answer: ScriptedReply = typeof scripted === 'string' ? { content: scripted } : scripted;
+    const prompt = Math.ceil(requestBytes(params) / 4);
+    const completion = Math.min(params.max_tokens, Math.ceil(answer.content.length / 3));
+    const usage =
+      answer.usage === undefined
+        ? { prompt_tokens: prompt, completion_tokens: completion, total_tokens: prompt + completion }
+        : answer.usage;
+    return new Response(
+      JSON.stringify({
+        choices: [{ finish_reason: answer.finishReason ?? 'stop', message: { content: answer.content } }],
+        ...(usage === null ? {} : { usage }),
+      }),
+      { headers },
+    );
+  };
+}
+
 export interface HarnessOptions {
   scripts: Scripts;
   createBrowser: OrchestratorDependencies['createBrowser'];
@@ -211,27 +246,7 @@ export async function runHarness(options: HarnessOptions): Promise<HarnessResult
   const ledger = createRunLedger(runner, contestKeyPrefix(`test-${runId}`));
   const requests: SeenRequest[] = [];
   const turns = new Map<AgentRole, number>();
-  const model = createModelPort(
-    async (params) => {
-      const request = readRequest(params, turns);
-      requests.push(request);
-      const scripted = await options.scripts[request.role](request);
-      const answer: ScriptedReply = typeof scripted === 'string' ? { content: scripted } : scripted;
-      const prompt = Math.ceil(requestBytes(params) / 4);
-      const completion = Math.min(params.max_tokens, Math.ceil(answer.content.length / 3));
-      const usage =
-        answer.usage === undefined
-          ? { prompt_tokens: prompt, completion_tokens: completion, total_tokens: prompt + completion }
-          : answer.usage;
-      return new Response(
-        JSON.stringify({
-          choices: [{ finish_reason: answer.finishReason ?? 'stop', message: { content: answer.content } }],
-          ...(usage === null ? {} : { usage }),
-        }),
-      );
-    },
-    { permits: ledger },
-  );
+  const model = createModelPort(scriptedTransport(options.scripts, requests, turns), { permits: ledger });
   const opened = await openPaidRun({ runId, policy: policy.policy, ledger, model });
   if (!opened.ok) throw new Error(opened.refusal);
 

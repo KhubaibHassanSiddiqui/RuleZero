@@ -29,7 +29,8 @@ No source code. No documentation. Just working software (for the supported contr
 | docs/12-references.md | Source basis and assumptions |
 | docs/13-litellm.md | Exact gateway URL, allowed model routing, $25 reserve and 60 RPM |
 | docs/14-vercel.md | Deployment roots, serverless browser spike, fallback and operations |
-| contracts/ | 10 machine-readable schemas and invariants |
+| docs/17-api.md | HTTP API reference with synthetic examples |
+| contracts/ | 11 machine-readable schemas and invariants |
 | fixtures/ | Synthetic offline examples (never model seed or live result) |
 | .env.web.example, .env.target.example | Separate server env contracts, no secrets |
 
@@ -37,4 +38,4 @@ No source code. No documentation. Just working software (for the supported contr
 P0 = genuine blind browser exploration of one deterministic pricing form; four live LiteLLM agents, batch experiments, falsification/revision, independent holdout, editable hidden challenge, public dashboard, actual evidence and usage, no login, durable global spend limits. API-only fallback explicitly labeled if Vercel Chromium blocked; still agentic, but does not pass UI-only product requirement. P1 behavioral diff, second domain, benchmark, generated test source. P2 enterprise extensions and licensing. Protect $25 nonrefilling total ($8 proposed dev, $15 judging, $2 contingency), 60 RPM gateway cap, approx 29 Dec key validity. Actual pricing not provided; confirm before public paid use. No real calls in CI.
 
 ## Status
-Phase 0 foundation only (see IMPLEMENTATION_STATUS.md and docs/15-phase0-runbook.md); rule discovery is not implemented. Local tests including a local browser spike pass. Phase 0 gate G0 passed: both apps are deployed, a hosted browser run and Redis limit checks passed, and two small owner-run gateway smoke calls were made. Public paid execution is disabled. No benchmark or customer validation performed. Organizer alias spellings/price/balance, Vercel storage permission/quota, browser compatibility and remaining deadline must be verified. No guarantee of bug-free software or winning; actual tests and incognito production acceptance are gates. v2 supersedes prior host/container plan; use this pack only, do not merge old conflicting architecture files.
+Phases 0-3 are complete (G0, G1 and G2 passed; G2 on one hosted run on one synthetic challenge). The Phase 4 durable backend and API (docs/17-api.md) are implemented and tested offline; IMPLEMENTATION_STATUS.md records what is and is not yet verified. There is no dashboard yet. Public paid execution is disabled. No benchmark or customer validation performed. Organizer alias spellings/price/balance, Vercel storage permission/quota, browser compatibility and remaining deadline must be verified. No guarantee of bug-free software or winning; actual tests and incognito production acceptance are gates. v2 supersedes prior host/container plan; use this pack only, do not merge old conflicting architecture files.

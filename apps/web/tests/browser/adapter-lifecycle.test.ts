@@ -109,6 +109,22 @@ describe.each([
   });
 });
 
+// Training and holdout use two browsers in one invocation; the serverless flags once broke that.
+describe('two sessions in sequence with serverless process flags', () => {
+  it('starts a second browser after the first is closed', async () => {
+    const launch = tracked(() => chromium.launch({ headless: true, args: ['--single-process', '--no-zygote'] }));
+    for (const phase of ['TRAIN', 'HOLDOUT'] as const) {
+      await withBrowser(new PlaywrightBrowser({ target: form.target(), phase, launch }), async (session) => {
+        await session.inspect(live());
+        await session.configure(FORM_MAPPING);
+        expect(await session.execute(input(), live())).toMatchObject({ status: 'OK', phase });
+      });
+    }
+    expect(new Set(started).size).toBe(2);
+    expect(stillOpen()).toBe(0);
+  });
+});
+
 describe('cleanup', () => {
   it('closes after success, may be closed twice, and refuses later use', async () => {
     const session = await ready();

@@ -1,7 +1,6 @@
 // Independent verification of one frozen model (docs/05). It has no model port, so no LLM can take
 // part. It samples only after being given the frozen model, and it submits through a browser
 // session that training never used.
-import type { Observation } from '../domain/experiment/observation';
 import type { UiSnapshot, WorkflowMapping } from '../domain/experiment/ui';
 import { BrowserFailure } from '../domain/experiment/failures';
 import { predictCents } from '../domain/pricing/evaluate';
@@ -16,7 +15,7 @@ import {
 } from '../domain/run/verification';
 import type { BrowserPort } from '../ports/browser';
 import type { ExperimentRun } from './experiment-run';
-import { ExperimentRunner } from './experiment-runner';
+import { ExperimentRunner, type AttemptHook } from './experiment-runner';
 
 export interface FrozenModel {
   readonly model: ValidRuleModel;
@@ -51,7 +50,16 @@ export interface VerifyOptions {
   readonly frozen: FrozenModel;
   readonly seed: () => string;
   readonly signal: AbortSignal;
-  readonly onResult?: (observations: readonly Observation[], summary: VerificationSummary) => void;
+  /** Awaited after the sample is chosen and before the first holdout submission. */
+  readonly onPlan?: (plan: {
+    seed: string;
+    distribution: HoldoutPlan['distribution'];
+    planned: number;
+  }) => Promise<void> | void;
+  /** Awaited after each submission, retries included. */
+  readonly onAttempt?: AttemptHook;
+  /** Awaited after each holdout input, with the summary so far. */
+  readonly onResult?: (summary: VerificationSummary) => Promise<void> | void;
 }
 
 export async function verifyFrozenModel(options: VerifyOptions): Promise<VerificationReport> {
@@ -72,9 +80,14 @@ export async function verifyFrozenModel(options: VerifyOptions): Promise<Verific
       throw new BrowserFailure('TARGET_UNSUPPORTED', 'form-changed');
     }
     await browser.configure(options.mapping);
+    await options.onPlan?.({ seed, distribution: plan.distribution, planned: plan.inputs.length });
     const runner = new ExperimentRunner({ run, browser, phase: 'HOLDOUT' });
     for (const input of plan.inputs) {
-      const report = await runner.runBatch({ inputs: [input], purpose: 'independent holdout' }, signal);
+      const report = await runner.runBatch(
+        { inputs: [input], purpose: 'independent holdout' },
+        signal,
+        options.onAttempt,
+      );
       if (report.status === 'REJECTED') throw new Error('a sampled holdout input was rejected');
       const [result] = report.results;
       const observationId = result?.observationIds.at(-1);
@@ -86,11 +99,7 @@ export async function verifyFrozenModel(options: VerifyOptions): Promise<Verific
           actualCents: result.actualCents,
           errorCode: result.errorCode,
         });
-        const observations = result.observationIds.flatMap((id) => {
-          const record = run.evidence.get(id);
-          return record?.kind === 'ATTEMPT' ? [record.observation] : [];
-        });
-        options.onResult?.(observations, summarizeHoldout(outcomes));
+        await options.onResult?.(summarizeHoldout(outcomes));
       }
       if (report.status === 'STOPPED') {
         stopReason = report.stopReason;

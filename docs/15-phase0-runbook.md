@@ -1,4 +1,5 @@
 # 15 | Phase 0 owner runbook
+> **Historical (Phase 4):** the diagnostic routes, `SPIKE_TOKEN`, `/spike`, `verify:g0` and the other temporary commands described below were removed.
 
 Steps only the owner may perform. Never paste a secret into Claude Code, a command line, chat, a screenshot or a log.
 

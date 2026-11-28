@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { completionParams, INPUT_TOKEN_OVERHEAD, MAX_REQUEST_BYTES, requestBytes, type AgentRole } from '../config/models';
 import type { PaidPolicy } from '../config/paid-policy';
 import { abortCode } from '../domain/experiment/failures';
-import type { BudgetLedger, LedgerOutcome, LedgerRefusal, RunLease, Settlement } from '../ports/budget';
+import type { Admission, AdmitRequest, BudgetLedger, LedgerOutcome, LedgerRefusal, RunLease, Settlement } from '../ports/budget';
 import type { ChatMessage, ModelPort, ModelResult, ModelUsage } from '../ports/model';
 
 export type CallRefusal =
@@ -36,8 +36,7 @@ export interface PaidRun extends AgentModel {
   finalize(): Promise<LedgerOutcome>;
 }
 
-export type PaidRunResult =
-  { ok: true; run: PaidRun } | { ok: false; refusal: LedgerRefusal | 'RUN_ID_NOT_APPROVED' };
+export type PaidRunResult = { ok: true; run: PaidRun } | { ok: false; refusal: LedgerRefusal };
 
 /** The larger of the reported total and the reported parts; null while either is unknown. */
 export function reportedTokens(usage: ModelUsage): number | null {
@@ -66,14 +65,14 @@ export async function openPaidRun(options: {
   ledger: BudgetLedger;
   model: ModelPort;
   newId?: () => string;
+  /** How the run is admitted. The API admits and changes its run state in one script. */
+  admit?: (request: AdmitRequest) => Promise<Admission>;
 }): Promise<PaidRunResult> {
   const { runId, policy, ledger, model } = options;
   const newId = options.newId ?? randomUUID;
-  // The one-time claim follows from the policy, so a caller cannot leave it out.
-  const oneTime = policy.oneTimeRunId !== null;
-  if (oneTime && runId !== policy.oneTimeRunId) return { ok: false, refusal: 'RUN_ID_NOT_APPROVED' };
-  const admission = await ledger.admit({
-    oneTime,
+  const admit = options.admit ?? ((request: AdmitRequest) => ledger.admit(request));
+  const admission = await admit({
+    oneTime: false,
     runId,
     phase: policy.phase,
     envelope: policy.envelope,

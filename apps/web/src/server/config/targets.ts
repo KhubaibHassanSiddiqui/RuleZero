@@ -18,6 +18,10 @@ export const LEGACYMART_PROFILE: TargetProfile = {
   },
 };
 
+/** A challenge link as the API repeats it: the configured origin, and nothing of the token. */
+export const redactedTargetUrl = (origin: string): string =>
+  `${origin}${LEGACYMART_PROFILE.pagePath.replace('{token}', '[redacted]')}`;
+
 /** Binds a submitted challenge URL to the one configured target origin. */
 export function bindLegacyMartTarget(challengeUrl: unknown, origin: string, hosted: boolean): TargetRef {
   return TargetRef.parse(challengeUrl, { profile: LEGACYMART_PROFILE, origin, hosted });

@@ -10,6 +10,10 @@ import { observationSchema } from '../../src/server/domain/experiment/observatio
 import { uiSnapshotSchema, workflowMappingSchema } from '../../src/server/domain/experiment/ui';
 import { experimentInputSchema } from '../../src/server/domain/pricing/experiment-input';
 import { ruleModelSchema } from '../../src/server/domain/pricing/rule-model';
+import { runExportSchema } from '../../src/server/domain/run/export';
+import { runSnapshotSchema } from '../../src/server/domain/run/snapshot';
+import { createApiHarness, signedIn } from '../fakes/api-harness';
+import { order } from '../fakes/scripted-agents';
 
 const schemas = readdirSync('contracts')
   .filter((name) => name.endsWith('.schema.json'))
@@ -166,7 +170,41 @@ const observation = {
 };
 const field = { id: 'F1', label: 'Amount', type: 'number', min: 1, max: 500, step: 1, options: [] as string[] };
 
+/** A real export, with one comparison, cut to one entry per list so that mutating it stays quick. */
+async function realExport(): Promise<Record<string, unknown>> {
+  const client = await signedIn(createApiHarness());
+  const id = await client.queued();
+  await client.execute(id);
+  await client.compare(id, order(10));
+  const document = (await client.export(id)).json;
+  const first = (list: unknown) => (list as unknown[]).slice(0, 1);
+  const verification = document['verification'] as Record<string, unknown>;
+  const difference = {
+    observationId: randomUUID(),
+    input: { amountCents: 100, membership: 'gold', region: 'domestic', weekend: false },
+    predictedCents: 90,
+    actualCents: 100,
+    differenceCents: -10,
+  };
+  return {
+    ...document,
+    candidates: first(document['candidates']),
+    rankings: first(document['rankings']),
+    challenges: first(document['challenges']),
+    counterexamples: first(document['counterexamples']),
+    revisions: first(document['revisions']),
+    observations: first(document['observations']),
+    manualComparisons: first(document['manualComparisons']),
+    calls: first(document['calls']),
+    verification: { ...verification, differences: [difference], errorsByCode: { TARGET_TIMEOUT: 1 } },
+  };
+}
+
+const exported = await realExport();
+
 const CONTRACTS = [
+  { name: 'run-snapshot', schema: runSnapshotSchema, samples: [exported['run']] },
+  { name: 'run-export', schema: runExportSchema, samples: [exported] },
   { name: 'experiment-input', schema: experimentInputSchema, samples: [input] },
   {
     name: 'observation',
@@ -226,5 +264,6 @@ describe.each(CONTRACTS)('$name: JSON Schema and Zod parity', ({ name, schema, s
     expect(disagreements).toEqual([]);
     expect(accepted).toBeGreaterThan(0);
     expect(rejected).toBeGreaterThan(50);
-  });
+    // The export sample is large: many thousands of mutations.
+  }, 120_000);
 });

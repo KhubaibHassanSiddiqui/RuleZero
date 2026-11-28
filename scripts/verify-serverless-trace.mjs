@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 
 const repoRoot = realpathSync(resolve(import.meta.dirname, '..'));
-const BROWSER_ROUTES = ['api/spike/browser', 'api/spike/adapter', 'api/owner-run'];
+const BROWSER_ROUTES = ['api/runs/[id]/execute', 'api/runs/[id]/compare'];
 
 function verify(route) {
   const nft = join(repoRoot, 'apps/web/.next/server/app', route, 'route.js.nft.json');

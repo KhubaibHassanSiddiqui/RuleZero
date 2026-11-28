@@ -23,6 +23,15 @@ function isOrigin(value: string, hosted: boolean): boolean {
   }
 }
 
+/**
+ * The one RuleZero origin the hand-off page may send a new challenge link to. Optional and not a
+ * secret. Unset or malformed, the hand-off page does not exist.
+ */
+export function parseHandoffOrigin(source: EnvSource): string | null {
+  const origin = source['RULEZERO_PUBLIC_ORIGIN'] ?? '';
+  return isOrigin(origin, Boolean(source['VERCEL_ENV'])) ? origin : null;
+}
+
 export function parseTargetEnv(source: EnvSource): TargetEnvResult {
   const invalid: string[] = FORBIDDEN.filter((name) => (source[name] ?? '') !== '');
   const publicOrigin = source['TARGET_PUBLIC_ORIGIN'] ?? '';

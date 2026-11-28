@@ -2,9 +2,9 @@
 // is fake. No model or hosted Redis is contacted.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { openPaidRun, reportedTokens } from '../../src/server/application/budgeted-model';
-import { parseOwnerRunEnv, parseWebEnv } from '../../src/server/config/env';
+import { parseWebEnv } from '../../src/server/config/env';
 import { INPUT_TOKEN_OVERHEAD } from '../../src/server/config/models';
-import { ownerRunPolicy, paidPolicy, type PaidPolicy } from '../../src/server/config/paid-policy';
+import { paidPolicy, type PaidPolicy } from '../../src/server/config/paid-policy';
 import { createModelPort, type CreateCompletion } from '../../src/server/infrastructure/model/litellm-gateway';
 import { contestKeyPrefix, createRunLedger } from '../../src/server/infrastructure/redis/run-ledger';
 import type { ScriptRunner } from '../../src/server/ports/script-runner';
@@ -232,39 +232,6 @@ describe('a paid run', () => {
     await redis.del(ledger.keys.active);
     const tight = policyFor({ DEV_MAX_MODEL_CALLS: '23' });
     expect(await openPaidRun({ ...second, policy: tight })).toEqual({ ok: false, refusal: 'PHASE_CAP' });
-  });
-
-  it('opens the owner run once, for the approved ID only, while runs stay paused', async () => {
-    const env = parseWebEnv(
-      fakeWebEnv({
-        BUDGET_ENFORCEMENT_MODE: 'conservative-call-cap',
-        GLOBAL_MAX_MODEL_CALLS: '178',
-        DEV_MAX_MODEL_CALLS: '58',
-        JUDGING_MAX_MODEL_CALLS: '120',
-      }),
-    );
-    const approval = parseOwnerRunEnv({
-      OWNER_RUN_ID: '3f1c2a9e-8b47-4d16-a0c5-7e2f9b6d4a31',
-      OWNER_RUN_TOKEN: 'x'.repeat(32),
-    });
-    if (!env.ok || !approval) throw new Error('setup');
-    expect(env.config.RUNS_PAUSED).toBe(true);
-    const result = ownerRunPolicy(env.config, approval);
-    if (!result.ok) throw new Error(result.blockers.join());
-
-    const ledger = createRunLedger(runner, contestKeyPrefix('test-contest'));
-    const model = createModelPort(() => Promise.resolve(answer(USAGE)), { permits: ledger });
-    const start = (runId: string) => openPaidRun({ runId, policy: result.policy, ledger, model });
-    expect(await start('another-run')).toEqual({ ok: false, refusal: 'RUN_ID_NOT_APPROVED' });
-    expect(await redis.keys('*')).toEqual([]);
-
-    const first = await start(approval.runId);
-    if (!first.ok) throw new Error(first.refusal);
-    expect(await first.run.complete('discovery', messages, live())).toMatchObject({ settlement: 'OK' });
-    await first.run.finalize();
-    // Even after the run record is gone, the same approval cannot start a second run.
-    await redis.del(ledger.keys.run(approval.runId));
-    expect(await start(approval.runId)).toEqual({ ok: false, refusal: 'APPROVAL_USED' });
   });
 
   it('charges verified-price cost, and pauses when the gateway reports more than was reserved', async () => {

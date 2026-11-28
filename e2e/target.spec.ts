@@ -313,3 +313,45 @@ test('built client assets contain no settings, presets, key names or token code'
     }
   }
 });
+
+// Section 18A: the hand-off page sends only the finished link, only to the one configured origin.
+test('the hand-off page returns only the link to the configured opener', async ({ page }) => {
+  await page.goto('http://localhost:3000/');
+  await page.evaluate(() => {
+    const store = window as unknown as { received: { origin: string; data: unknown }[] };
+    store.received = [];
+    window.addEventListener('message', (event) => store.received.push({ origin: event.origin, data: event.data }));
+  });
+  const opening = page.waitForEvent('popup');
+  await page.evaluate((url) => window.open(url, 'legacymart'), `${TARGET}/editor/handoff`);
+  const popup = await opening;
+  await popup.getByRole('button', { name: 'Preset A: threshold and cap' }).click();
+  const url = await createFromEditor(popup);
+  await expect(popup.getByText('The link was sent to the window that opened this page.')).toBeVisible();
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { received: unknown[] }).received.length))
+    .toBe(1);
+  const [message] = await page.evaluate(() => (window as unknown as { received: unknown[] }).received);
+  expect(message).toMatchObject({ origin: TARGET, data: { type: 'legacymart.challenge', version: 1, challengeUrl: url } });
+  expect(Object.keys((message as { data: object }).data).sort()).toEqual(['challengeUrl', 'expiresAt', 'type', 'version']);
+  const seen = JSON.stringify(message);
+  for (const name of PRIVATE_STRINGS) expect(seen, name).not.toContain(name);
+});
+
+test('the hand-off page sends nothing to an opener on another origin', async ({ page }) => {
+  // The target's own home page: a real opener that is not the configured RuleZero origin.
+  await page.goto(`${TARGET}/`);
+  await page.evaluate(() => {
+    const store = window as unknown as { received: number };
+    store.received = 0;
+    window.addEventListener('message', () => (store.received += 1));
+  });
+  const opening = page.waitForEvent('popup');
+  await page.evaluate(() => window.open('/editor/handoff', 'legacymart'));
+  const popup = await opening;
+  await popup.getByRole('button', { name: 'Preset A: threshold and cap' }).click();
+  await createFromEditor(popup);
+  await page.waitForFunction(() => document.readyState === 'complete');
+  await popup.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  expect(await page.evaluate(() => (window as unknown as { received: number }).received)).toBe(0);
+});

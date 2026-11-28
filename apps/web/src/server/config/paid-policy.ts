@@ -2,7 +2,7 @@
 // runtime limits below. Incomplete configuration, or a paused deployment, yields no policy at all.
 import type { BudgetPhase, ContestLimits, RunEnvelope } from '../ports/budget';
 import type { ModelUsage } from '../ports/model';
-import { HAIKU_ALIAS, paidRunBlockers, SONNET_ALIAS, usdToMicroUsd, type OwnerRunApproval, type WebEnv } from './env';
+import { HAIKU_ALIAS, paidRunBlockers, SONNET_ALIAS, usdToMicroUsd, type WebEnv } from './env';
 import { INPUT_TOKEN_OVERHEAD, MAX_REQUEST_BYTES, MODEL_ROUTES, type ModelAlias } from './models';
 
 export const MAX_PAID_CALLS_PER_RUN = 12;
@@ -18,8 +18,6 @@ export interface PaidPolicy {
   readonly leaseTtlMs: number;
   readonly durationMs: number;
   readonly recordTtlSeconds: number;
-  /** Set only by the owner exception: this policy then admits that run ID, once, ever. */
-  readonly oneTimeRunId: string | null;
   /** Cost to hold before a dispatch. Zero in call-cap mode, where cost is unknown. */
   reserveCost(alias: ModelAlias, inputTokenBound: number, outputTokenBound: number): number;
   /** Cost of reported usage at verified rates; null when it cannot be established. */
@@ -55,24 +53,9 @@ function verifiedRates(env: WebEnv): Record<ModelAlias, Rate> | null {
   return { [SONNET_ALIAS]: { input: sonnetIn, output: sonnetOut }, [HAIKU_ALIAS]: { input: haikuIn, output: haikuOut } };
 }
 
+/** There is no exception to `RUNS_PAUSED`: a paused deployment has no policy at all. */
 export function paidPolicy(env: WebEnv): PaidPolicyResult {
-  return buildPolicy(env, paidRunBlockers(env), null);
-}
-
-/**
- * The only exception to `RUNS_PAUSED`, for the temporary owner entry point alone. It removes that
- * one blocker and nothing else, in the development phase only, for one admission of the approved
- * run ID. The ledger's Redis pause flag and every other ledger check still apply.
- */
-export function ownerRunPolicy(env: WebEnv, approval: OwnerRunApproval): PaidPolicyResult {
-  const blockers = paidRunBlockers(env).filter((blocker) => blocker !== 'RUNS_PAUSED');
-  // The exception exists for a paused deployment; anywhere else it is a configuration mistake.
-  if (!env.RUNS_PAUSED) blockers.push('owner run needs RUNS_PAUSED=true');
-  if (env.BUDGET_PHASE !== 'development') blockers.push('owner run needs the development phase');
-  return buildPolicy(env, blockers, approval.runId);
-}
-
-function buildPolicy(env: WebEnv, blockers: string[], oneTimeRunId: string | null): PaidPolicyResult {
+  const blockers = paidRunBlockers(env);
   const phaseCalls = env.BUDGET_PHASE === 'judging' ? env.JUDGING_MAX_MODEL_CALLS : env.DEV_MAX_MODEL_CALLS;
   const globalCalls = env.GLOBAL_MAX_MODEL_CALLS;
   const priced = env.BUDGET_ENFORCEMENT_MODE === 'verified-price';
@@ -110,7 +93,6 @@ function buildPolicy(env: WebEnv, blockers: string[], oneTimeRunId: string | nul
       leaseTtlMs: env.LEASE_TTL_SECONDS * 1000,
       durationMs,
       recordTtlSeconds: env.RETENTION_HOURS * 3600,
-      oneTimeRunId,
       reserveCost,
       settledCost: (alias, usage) =>
         rates && usage.promptTokens !== null && usage.completionTokens !== null

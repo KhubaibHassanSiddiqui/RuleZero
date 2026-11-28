@@ -48,14 +48,19 @@ function readRejectedFields(body: unknown): string[] {
   return isStringList(error.fields) ? error.fields : [];
 }
 
+/** What the hand-off page sends back: the opaque link and its expiry, never a setting. */
+export const HANDOFF_MESSAGE_TYPE = 'legacymart.challenge';
+
 export function EditorForm({
   presets,
   children,
-}: Readonly<{ presets: readonly PresetOption[]; children: ReactNode }>) {
+  handoffOrigin,
+}: Readonly<{ presets: readonly PresetOption[]; children: ReactNode; handoffOrigin?: string }>) {
   const hydrated = useHydrated();
   const formRef = useRef<HTMLFormElement>(null);
   const [creation, setCreation] = useState<Creation>({ state: 'idle' });
   const [copyStatus, setCopyStatus] = useState('');
+  const [handedOff, setHandedOff] = useState(false);
   const revision = useRef(0);
   const pending = creation.state === 'pending';
 
@@ -63,6 +68,7 @@ export function EditorForm({
   function markEdited() {
     revision.current += 1;
     setCopyStatus('');
+    setHandedOff(false);
     setCreation({ state: 'idle' });
     for (const input of formRef.current ? namedInputs(formRef.current) : []) input.removeAttribute('aria-invalid');
   }
@@ -110,6 +116,18 @@ export function EditorForm({
     for (const input of invalid) input.setAttribute('aria-invalid', 'true');
     invalid[0]?.focus();
     setCreation(next);
+    if (next.state === 'success') handOff(next.url, next.expiresAt);
+  }
+
+  /**
+   * Only to the window that opened this page, and only if it is on the one configured origin: the
+   * browser does not deliver the message to any other.
+   */
+  function handOff(challengeUrl: string, expiresAt: string) {
+    const opener = window.opener as Window | null;
+    if (handoffOrigin === undefined || opener === null) return;
+    opener.postMessage({ type: HANDOFF_MESSAGE_TYPE, version: 1, challengeUrl, expiresAt }, handoffOrigin);
+    setHandedOff(true);
   }
 
   async function copy(url: string) {
@@ -181,6 +199,13 @@ export function EditorForm({
             <a href={creation.url}>Open challenge</a>
           </div>
           <p role="status">{copyStatus}</p>
+          {handoffOrigin === undefined ? null : (
+            <p role="status">
+              {handedOff
+                ? 'The link was sent to the window that opened this page. You can close this one.'
+                : 'No opening window was found. Copy the link and paste it yourself.'}
+            </p>
+          )}
           <p>
             Expires <time dateTime={creation.expiresAt}>{new Date(creation.expiresAt).toUTCString()}</time>. The link
             cannot be changed; edited settings need a new challenge.

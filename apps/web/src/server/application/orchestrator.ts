@@ -20,11 +20,13 @@ import type { CandidateProposal, RankedCandidate, Ranking } from '../domain/pric
 import type { RunEvent, TerminalStatus } from '../domain/run/events';
 import type { BrowserPort } from '../ports/browser';
 import { createAgentSession, type DispatchRecord } from './agent-session';
+import type { AttemptRecord } from './evidence-log';
 import type { AgentModel } from './budgeted-model';
-import { ExperimentRun } from './experiment-run';
+import { AttemptBudget, ExperimentRun, HOLDOUT_RESERVE, MAX_TARGET_ATTEMPTS } from './experiment-run';
 import { MAX_BATCH_INPUTS, type BatchReport } from './experiment-runner';
 import { createExperimentTools, type ExperimentTools } from './experiment-tools';
 import type { EventRecorder } from './run-events';
+import { NO_JOURNAL, type RunJournalSink } from './run-journal';
 import { verifyFrozenModel, type FrozenModel, type VerificationReport } from './verifier';
 
 export interface RunLimits {
@@ -32,6 +34,8 @@ export interface RunLimits {
   readonly maxTokens: number;
   readonly maxRounds: number;
   readonly maxBatch: number;
+  /** Submissions of the whole run, of which up to 30 are kept for holdout. */
+  readonly maxTargetAttempts: number;
   readonly durationMs: number;
   /** Time kept back from inference so that verification can still run. */
   readonly verificationReserveMs: number;
@@ -44,6 +48,7 @@ export const DEFAULT_RUN_LIMITS: RunLimits = {
   maxTokens: 40_000,
   maxRounds: 3,
   maxBatch: MAX_BATCH_INPUTS,
+  maxTargetAttempts: MAX_TARGET_ATTEMPTS,
   durationMs: 180_000,
   verificationReserveMs: 45_000,
 };
@@ -67,6 +72,8 @@ export interface OrchestratorDependencies {
   /** Cancellation by the caller. */
   readonly signal: AbortSignal;
   readonly events: EventRecorder;
+  /** Where state is made durable. Every `checkpoint` is awaited, and a failed one ends the run. */
+  readonly journal?: RunJournalSink;
   /** Server randomness, read only after the model is frozen. */
   readonly holdoutSeed: () => string;
   readonly limits?: Partial<RunLimits>;
@@ -164,7 +171,13 @@ export async function runInference(dependencies: OrchestratorDependencies): Prom
   const inferenceMs = limits.durationMs - limits.verificationReserveMs;
   const inferenceSignal = AbortSignal.any([cancel, timeoutSignal(inferenceMs)]);
 
-  const run = new ExperimentRun();
+  const journal = dependencies.journal ?? NO_JOURNAL;
+  const run = new ExperimentRun({
+    budget: new AttemptBudget({
+      maxAttempts: limits.maxTargetAttempts,
+      holdoutReserve: Math.min(HOLDOUT_RESERVE, limits.maxTargetAttempts),
+    }),
+  });
   const session = createAgentSession({
     model: dependencies.model,
     events,
@@ -231,6 +244,14 @@ export async function runInference(dependencies: OrchestratorDependencies): Prom
   };
 
   const successes = (): SuccessfulObservation[] => run.evidence.observations('TRAIN').filter(isSuccessful);
+
+  const recordAttempt =
+    (correlationId: string | null) =>
+    async (record: AttemptRecord): Promise<void> => {
+      events.emit('experiment_result', { observation: record.observation, correlationId });
+      journal.attempt({ observation: record.observation, attempt: record.attempt, purpose: record.purpose });
+      await journal.checkpoint();
+    };
 
   const evidenceContext = (role: EvidenceContext['role'], objective: string) => (repair?: string) =>
     buildEvidenceContext({
@@ -318,23 +339,15 @@ export async function runInference(dependencies: OrchestratorDependencies): Prom
     const late = interrupted();
     if (late !== null) return { ok: false, code: late, stop: true };
 
+    // Each observation is recorded, and durable, before the next submission or model decision.
     const result = await tools.proposeBatch(
       { inputs: step.value, purpose: step.decision.purpose },
       inferenceSignal,
+      recordAttempt(step.correlationId),
     );
     if (!result.ok) return { ok: false, code: result.error.code, stop: true };
     const report = result.value;
     if (report.status === 'REJECTED') return { ok: false, code: 'INVALID_INPUT', stop: false };
-    // Recorded before any further model decision.
-    for (const entry of report.results) {
-      if (entry.outcome !== 'OBSERVED' && entry.outcome !== 'FAILED') continue;
-      for (const id of entry.observationIds) {
-        const record = run.evidence.get(id);
-        if (record?.kind === 'ATTEMPT') {
-          events.emit('experiment_result', { observation: record.observation, correlationId: step.correlationId });
-        }
-      }
-    }
     return { ok: true, report };
   }
 
@@ -374,16 +387,19 @@ export async function runInference(dependencies: OrchestratorDependencies): Prom
       if (candidates.has(hash)) continue;
       const candidateId = newId();
       const proposal = step.value.proposals[entry.proposalIndex - previous.length];
-      candidates.set(hash, {
+      const stated = proposal?.limitations ?? [];
+      candidates.set(hash, { candidateId, modelHash: hash, model: entry.model, round: rounds, limitations: stated });
+      journal.candidate({
         candidateId,
         modelHash: hash,
         model: entry.model,
         round: rounds,
-        limitations: proposal?.limitations ?? [],
+        agentStatedLimitations: [...stated],
       });
       added.push(candidateId);
     }
     adopt(step.value.ranking, 'PROPOSAL');
+    await journal.checkpoint();
     const best = ranked[0];
     if (leader && best && given > 0 && added.length > 0) {
       revisions.push({
@@ -443,6 +459,7 @@ export async function runInference(dependencies: OrchestratorDependencies): Prom
       events.emit('warning', { code: 'NO_FRESH_PROBE', message: 'no new input was observed; nothing was tested' });
     }
     rerank(tools, 'CHALLENGE');
+    await journal.checkpoint();
     if (outcome.report.stopReason !== null) {
       inferenceStop = outcome.report.stopReason;
       return false;
@@ -453,6 +470,7 @@ export async function runInference(dependencies: OrchestratorDependencies): Prom
   /** Discover, collect, then infer and challenge. A returned code ends the run before any model. */
   async function infer(tools: ExperimentTools): Promise<string | null> {
     stage('DISCOVERING');
+    await journal.checkpoint();
     const inspected = await tools.inspectUi(inferenceSignal);
     if (!inspected.ok) return inspected.error.code;
     const snapshot = inspected.value;
@@ -471,6 +489,8 @@ export async function runInference(dependencies: OrchestratorDependencies): Prom
       return discovered.code === 'AGENT_UNSUPPORTED' ? 'TARGET_UNSUPPORTED' : discovered.code;
     }
     seen.mapping = discovered.value;
+    journal.discovered(snapshot, discovered.value);
+    await journal.checkpoint();
 
     stage('COLLECTING');
     let blocked = interrupted();
@@ -575,6 +595,9 @@ export async function runInference(dependencies: OrchestratorDependencies): Prom
   if (challenges.length === 0) {
     events.emit('warning', { code: 'CHALLENGE_BLOCKED', message: 'verifying without any adversarial test' });
   }
+  // The frozen model and its hash are durable before any holdout input exists. If this write
+  // fails, nothing is verified.
+  await journal.checkpoint();
   const remaining = limits.durationMs - elapsed();
   if (remaining <= 0) return finish('PARTIAL', 'DEADLINE_EXCEEDED');
   const holdout = createBrowser('HOLDOUT');
@@ -587,11 +610,15 @@ export async function runInference(dependencies: OrchestratorDependencies): Prom
       frozen,
       seed: dependencies.holdoutSeed,
       signal: AbortSignal.any([cancel, timeoutSignal(remaining)]),
-      onResult: (observations, summary) => {
-        for (const observation of observations) {
-          events.emit('experiment_result', { observation, correlationId: null });
-        }
+      onPlan: async (plan) => {
+        journal.holdoutPlan(plan);
+        await journal.checkpoint();
+      },
+      onAttempt: recordAttempt(null),
+      onResult: async (summary) => {
+        journal.verificationProgress(summary);
         if (summary.attempted % 5 === 0) events.emit('verification_progress', { summary });
+        await journal.checkpoint();
       },
     });
   } finally {

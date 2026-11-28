@@ -52,8 +52,8 @@ interface RuleCheck {
   without: Partial<ChallengeConfig>;
 }
 
-/** Tells the challenge creator which of their own settings can never affect a quote. */
-export function explainRedundantSettings(config: ChallengeConfig): string[] {
+/** The names of active rules that can never affect a quote with these settings. */
+export function redundantRules(config: ChallengeConfig): string[] {
   const rules: RuleCheck[] = [
     { name: 'Gold discount', active: config.goldDiscountBps > 0, without: { goldDiscountBps: 0 } },
     { name: 'Bulk discount', active: config.bulkDiscountBps > 0, without: { bulkDiscountBps: 0 } },
@@ -71,14 +71,14 @@ export function explainRedundantSettings(config: ChallengeConfig): string[] {
     { name: 'Discount cap', active: config.discountCapBps !== null, without: { discountCapBps: null } },
   ];
 
-  const notes: string[] = [];
-  if (config.bulkDiscountBps === 0) {
-    notes.push('The bulk threshold has no effect because the bulk discount is 0%.');
-  }
-  for (const rule of rules) {
-    if (rule.active && !observablyDifferent(config, { ...config, ...rule.without })) {
-      notes.push(`${rule.name} never changes any quote with these settings.`);
-    }
-  }
-  return notes;
+  return rules
+    .filter((rule) => rule.active && !observablyDifferent(config, { ...config, ...rule.without }))
+    .map((rule) => rule.name);
+}
+
+/** Tells the challenge creator which of their own settings can never affect a quote. */
+export function explainRedundantSettings(config: ChallengeConfig): string[] {
+  const notes =
+    config.bulkDiscountBps === 0 ? ['The bulk threshold has no effect because the bulk discount is 0%.'] : [];
+  return [...notes, ...redundantRules(config).map((name) => `${name} never changes any quote with these settings.`)];
 }

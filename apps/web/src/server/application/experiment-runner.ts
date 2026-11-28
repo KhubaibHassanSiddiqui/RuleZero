@@ -12,7 +12,7 @@ import type { Observation, ObservationPhase } from '../domain/experiment/observa
 import { experimentInputSchema, inputFingerprint, type ExperimentInput } from '../domain/pricing/experiment-input';
 import { boundedText } from '../domain/wire';
 import type { BrowserPort } from '../ports/browser';
-import type { AttemptKind } from './evidence-log';
+import type { AttemptKind, AttemptRecord } from './evidence-log';
 import type { ExperimentRun } from './experiment-run';
 
 export const MAX_BATCH_INPUTS = 12;
@@ -47,6 +47,9 @@ export type BatchReport =
       attemptsUsed: number;
       attemptsRemaining: number;
     };
+
+/** Awaited after each recorded attempt, before anything else is submitted. */
+export type AttemptHook = (record: AttemptRecord) => Promise<void> | void;
 
 const KNOWN_FIELDS: ReadonlySet<string> = new Set(['amountCents', 'membership', 'region', 'weekend']);
 
@@ -104,8 +107,12 @@ export class ExperimentRunner {
   }
 
   /** Training inputs already observed successfully are answered from evidence. */
-  runBatch(request: { inputs: unknown; purpose: unknown }, signal: AbortSignal): Promise<BatchReport> {
-    return this.#process(request.inputs, request.purpose, signal, false);
+  runBatch(
+    request: { inputs: unknown; purpose: unknown },
+    signal: AbortSignal,
+    onAttempt?: AttemptHook,
+  ): Promise<BatchReport> {
+    return this.#process(request.inputs, request.purpose, signal, false, onAttempt);
   }
 
   /** Submits a known input again, as a separately recorded check for nondeterminism. */
@@ -113,7 +120,13 @@ export class ExperimentRunner {
     return this.#process([request.input], request.purpose, signal, true);
   }
 
-  async #process(inputs: unknown, purpose: unknown, signal: AbortSignal, repeating: boolean): Promise<BatchReport> {
+  async #process(
+    inputs: unknown,
+    purpose: unknown,
+    signal: AbortSignal,
+    repeating: boolean,
+    onAttempt?: AttemptHook,
+  ): Promise<BatchReport> {
     // Submissions are strictly sequential: one form, one browser.
     if (this.#busy) throw new Error('a batch is already running on this session');
     this.#busy = true;
@@ -140,7 +153,7 @@ export class ExperimentRunner {
         const result: InputResult =
           cached ??
           (stopReason === null
-            ? await this.#submit(input, parsed.purpose, repeating, signal)
+            ? await this.#submit(input, parsed.purpose, repeating, signal, onAttempt)
             : { input, outcome: 'NOT_ATTEMPTED', actualCents: null, errorCode: stopReason, observationIds: [] });
         // With no earlier reason, only an exhausted budget leaves an input unattempted.
         if (result.outcome === 'NOT_ATTEMPTED') stopReason ??= 'BUDGET_EXCEEDED';
@@ -167,7 +180,13 @@ export class ExperimentRunner {
       : null;
   }
 
-  async #submit(input: ExperimentInput, purpose: string, repeating: boolean, signal: AbortSignal): Promise<InputResult> {
+  async #submit(
+    input: ExperimentInput,
+    purpose: string,
+    repeating: boolean,
+    signal: AbortSignal,
+    onAttempt?: AttemptHook,
+  ): Promise<InputResult> {
     const observationIds: string[] = [];
     let kind: AttemptKind = repeating ? 'REPEAT' : 'FIRST';
     let last: Observation | undefined;
@@ -178,8 +197,10 @@ export class ExperimentRunner {
         throw new Error('browser session returned evidence for another phase or input');
       }
       const known = this.#run.evidence.successesFor(input);
-      last = this.#run.evidence.recordAttempt(observation, kind, purpose).observation;
+      const record = this.#run.evidence.recordAttempt(observation, kind, purpose);
+      last = record.observation;
       observationIds.push(last.id);
+      await onAttempt?.(record);
       if (last.status === 'OK') {
         const price = last.actualCents;
         if (known.some((earlier) => earlier.actualCents !== price)) this.#run.markNondeterministic();

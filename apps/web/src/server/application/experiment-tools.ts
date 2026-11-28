@@ -14,7 +14,7 @@ import {
 import { unseenInputPool } from '../domain/pricing/unseen-pool';
 import type { BrowserPort } from '../ports/browser';
 import type { ExperimentRun } from './experiment-run';
-import { ExperimentRunner, type BatchReport } from './experiment-runner';
+import { ExperimentRunner, type AttemptHook, type BatchReport } from './experiment-runner';
 
 /** docs/06: a run keeps up to nine candidate models. */
 export const MAX_PROPOSALS = 9;
@@ -28,7 +28,11 @@ export interface ExperimentTools {
   /** `mapping` is untrusted: it may only select IDs from the snapshot. */
   selectMapping(mapping: unknown): Promise<ToolResult<WorkflowMapping>>;
   /** `args` is untrusted: up to 12 inputs and a short purpose. */
-  proposeBatch(args: { inputs: unknown; purpose: unknown }, signal: AbortSignal): Promise<ToolResult<BatchReport>>;
+  proposeBatch(
+    args: { inputs: unknown; purpose: unknown },
+    signal: AbortSignal,
+    onAttempt?: AttemptHook,
+  ): Promise<ToolResult<BatchReport>>;
   /** Scores and ranks candidates against this run's own training evidence. */
   evaluateCandidates(proposals: readonly CandidateProposal[]): ToolResult<Ranking>;
   trainingEvidence(): Observation[];
@@ -65,9 +69,9 @@ export function createExperimentTools(run: ExperimentRun, browser: BrowserPort):
       });
     },
 
-    proposeBatch(args, signal) {
+    proposeBatch(args, signal, onAttempt) {
       if (!configured) return Promise.resolve(refuse('NOT_CONFIGURED'));
-      return attempt(() => runner.runBatch(args, signal));
+      return attempt(() => runner.runBatch(args, signal, onAttempt));
     },
 
     evaluateCandidates(proposals) {

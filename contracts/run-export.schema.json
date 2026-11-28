@@ -1,0 +1,336 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://rulezero.example/contracts/run-export.schema.json",
+  "title": "RuleZero run export, version 1",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "exportVersion": { "const": 1 },
+    "generatedAt": { "type": "string", "format": "date-time" },
+    "reportAvailable": { "type": "boolean" },
+    "run": { "$ref": "run-snapshot.schema.json" },
+    "domain": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "amountCents": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": { "min": { "const": 100 }, "max": { "const": 50000 }, "step": { "const": 100 } },
+          "required": ["min", "max", "step"]
+        },
+        "membership": { "const": ["standard", "gold"] },
+        "region": { "const": ["domestic", "international"] },
+        "weekend": { "const": [false, true] }
+      },
+      "required": ["amountCents", "membership", "region", "weekend"]
+    },
+    "limits": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "modelCalls": { "type": "integer", "minimum": 1, "maximum": 15 },
+        "reportedTokens": { "type": "integer", "minimum": 1, "maximum": 50000 },
+        "targetAttempts": { "type": "integer", "minimum": 1, "maximum": 100 },
+        "holdoutAttempts": { "type": "integer", "minimum": 0, "maximum": 30 },
+        "refinementRounds": { "type": "integer", "minimum": 1, "maximum": 3 },
+        "durationMs": { "type": "integer", "minimum": 1000, "maximum": 180000 },
+        "manualComparisons": { "type": "integer", "minimum": 0, "maximum": 5 }
+      },
+      "required": [
+        "modelCalls",
+        "reportedTokens",
+        "targetAttempts",
+        "holdoutAttempts",
+        "refinementRounds",
+        "durationMs",
+        "manualComparisons"
+      ]
+    },
+    "candidates": {
+      "type": "array",
+      "maxItems": 9,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "candidateId": { "type": "string", "format": "uuid" },
+          "modelHash": { "$ref": "#/$defs/hash" },
+          "model": { "$ref": "rule-model.schema.json" },
+          "round": { "$ref": "#/$defs/round" },
+          "agentStatedLimitations": {
+            "type": "array",
+            "maxItems": 8,
+            "items": { "type": "string", "minLength": 1, "maxLength": 200 }
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "matches": { "$ref": "#/$defs/count" },
+                  "total": { "$ref": "#/$defs/count" },
+                  "totalResidualCents": { "type": "integer", "minimum": 0, "maximum": 100000000 },
+                  "complexity": { "$ref": "#/$defs/count" },
+                  "evidenceIds": { "type": "array", "maxItems": 70, "items": { "type": "string", "format": "uuid" } }
+                },
+                "required": ["matches", "total", "totalResidualCents", "complexity", "evidenceIds"]
+              },
+              { "type": "null" }
+            ]
+          }
+        },
+        "required": ["candidateId", "modelHash", "model", "round", "agentStatedLimitations", "score"]
+      }
+    },
+    "rankings": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "round": { "$ref": "#/$defs/round" },
+          "after": { "enum": ["PROPOSAL", "CHALLENGE", "EXPLORATION"] },
+          "order": {
+            "type": "array",
+            "maxItems": 3,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "candidateId": { "type": "string", "format": "uuid" },
+                "matches": { "$ref": "#/$defs/count" },
+                "total": { "$ref": "#/$defs/count" },
+                "residualCents": { "type": "integer", "minimum": 0, "maximum": 100000000 }
+              },
+              "required": ["candidateId", "matches", "total", "residualCents"]
+            }
+          }
+        },
+        "required": ["round", "after", "order"]
+      }
+    },
+    "challenges": {
+      "type": "array",
+      "maxItems": 3,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "round": { "$ref": "#/$defs/round" },
+          "candidateId": { "type": "string", "format": "uuid" },
+          "freshProbes": { "$ref": "#/$defs/count" },
+          "mismatches": { "$ref": "#/$defs/count" },
+          "outcome": { "enum": ["COUNTEREXAMPLE", "NO_COUNTEREXAMPLE", "INCONCLUSIVE"] }
+        },
+        "required": ["round", "candidateId", "freshProbes", "mismatches", "outcome"]
+      }
+    },
+    "counterexamples": {
+      "type": "array",
+      "maxItems": 70,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "candidateId": { "type": "string", "format": "uuid" },
+          "observationId": { "type": "string", "format": "uuid" },
+          "predictedCents": { "$ref": "#/$defs/cents" },
+          "actualCents": { "$ref": "#/$defs/cents" }
+        },
+        "required": ["candidateId", "observationId", "predictedCents", "actualCents"]
+      }
+    },
+    "revisions": {
+      "type": "array",
+      "maxItems": 3,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "round": { "$ref": "#/$defs/round" },
+          "fromCandidateId": { "type": "string", "format": "uuid" },
+          "newCandidateIds": { "type": "array", "maxItems": 3, "items": { "type": "string", "format": "uuid" } },
+          "openMismatches": { "$ref": "#/$defs/count" },
+          "fitBefore": { "$ref": "#/$defs/fit" },
+          "fitAfter": { "$ref": "#/$defs/fit" }
+        },
+        "required": ["round", "fromCandidateId", "newCandidateIds", "openMismatches", "fitBefore", "fitAfter"]
+      }
+    },
+    "frozen": {
+      "anyOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "modelHash": { "$ref": "#/$defs/hash" },
+            "model": { "$ref": "rule-model.schema.json" },
+            "candidateId": { "anyOf": [{ "type": "string", "format": "uuid" }, { "type": "null" }] },
+            "trainingFit": { "anyOf": [{ "$ref": "#/$defs/fit" }, { "type": "null" }] },
+            "challenged": { "type": ["boolean", "null"] },
+            "statement": { "type": ["string", "null"], "maxLength": 300 }
+          },
+          "required": ["modelHash", "model", "candidateId", "trainingFit", "challenged", "statement"]
+        },
+        { "type": "null" }
+      ]
+    },
+    "observations": {
+      "type": "array",
+      "maxItems": 100,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "observation": { "$ref": "observation.schema.json" },
+          "attempt": { "enum": ["FIRST", "RETRY", "REPEAT"] },
+          "purpose": { "type": "string", "minLength": 1, "maxLength": 160 }
+        },
+        "required": ["observation", "attempt", "purpose"]
+      }
+    },
+    "verification": {
+      "anyOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "summary": { "anyOf": [{ "$ref": "verification-summary.schema.json" }, { "type": "null" }] },
+            "seed": { "type": "string", "minLength": 1, "maxLength": 128 },
+            "distribution": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "stratified": { "$ref": "#/$defs/holdoutCount" },
+                "boundary": { "$ref": "#/$defs/holdoutCount" },
+                "uniform": { "$ref": "#/$defs/holdoutCount" }
+              },
+              "required": ["stratified", "boundary", "uniform"]
+            },
+            "planned": { "$ref": "#/$defs/holdoutCount" },
+            "missing": { "anyOf": [{ "$ref": "#/$defs/holdoutCount" }, { "type": "null" }] },
+            "submissions": { "anyOf": [{ "$ref": "#/$defs/holdoutCount" }, { "type": "null" }] },
+            "differences": {
+              "type": "array",
+              "maxItems": 30,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "observationId": { "type": "string", "format": "uuid" },
+                  "input": { "$ref": "experiment-input.schema.json" },
+                  "predictedCents": { "$ref": "#/$defs/cents" },
+                  "actualCents": { "$ref": "#/$defs/cents" },
+                  "differenceCents": { "type": "integer", "minimum": -1000000, "maximum": 1000000 }
+                },
+                "required": ["observationId", "input", "predictedCents", "actualCents", "differenceCents"]
+              }
+            },
+            "errorsByCode": {
+              "type": "object",
+              "maxProperties": 20,
+              "additionalProperties": { "$ref": "#/$defs/holdoutCount" }
+            },
+            "stopReason": { "type": ["string", "null"], "maxLength": 80 },
+            "lowMatch": { "type": ["boolean", "null"] }
+          },
+          "required": [
+            "summary",
+            "seed",
+            "distribution",
+            "planned",
+            "missing",
+            "submissions",
+            "differences",
+            "errorsByCode",
+            "stopReason",
+            "lowMatch"
+          ]
+        },
+        { "type": "null" }
+      ]
+    },
+    "manualComparisons": {
+      "type": "array",
+      "maxItems": 5,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "observation": { "$ref": "observation.schema.json" },
+          "predictedCents": { "$ref": "#/$defs/cents" },
+          "differenceCents": { "type": ["integer", "null"], "minimum": -1000000, "maximum": 1000000 },
+          "match": { "type": ["boolean", "null"] }
+        },
+        "required": ["observation", "predictedCents", "differenceCents", "match"]
+      }
+    },
+    "calls": {
+      "type": "array",
+      "maxItems": 15,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "correlationId": { "type": "string", "format": "uuid" },
+          "role": { "enum": ["discovery", "experiment", "hypothesis", "adversarial"] },
+          "modelAlias": { "type": "string", "minLength": 1, "maxLength": 80 },
+          "durationMs": { "type": "integer", "minimum": 0, "maximum": 180000 },
+          "inputTokens": { "$ref": "#/$defs/tokens" },
+          "outputTokens": { "$ref": "#/$defs/tokens" },
+          "totalTokens": { "$ref": "#/$defs/tokens" },
+          "outcome": { "type": "string", "minLength": 1, "maxLength": 80 },
+          "rejection": { "type": ["string", "null"], "maxLength": 80 },
+          "repair": { "type": "boolean" }
+        },
+        "required": [
+          "correlationId",
+          "role",
+          "modelAlias",
+          "durationMs",
+          "inputTokens",
+          "outputTokens",
+          "totalTokens",
+          "outcome",
+          "rejection",
+          "repair"
+        ]
+      }
+    }
+  },
+  "required": [
+    "exportVersion",
+    "generatedAt",
+    "reportAvailable",
+    "run",
+    "domain",
+    "limits",
+    "candidates",
+    "rankings",
+    "challenges",
+    "counterexamples",
+    "revisions",
+    "frozen",
+    "observations",
+    "verification",
+    "manualComparisons",
+    "calls"
+  ],
+  "$defs": {
+    "hash": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "round": { "type": "integer", "minimum": 0, "maximum": 3 },
+    "count": { "type": "integer", "minimum": 0, "maximum": 100 },
+    "holdoutCount": { "type": "integer", "minimum": 0, "maximum": 30 },
+    "cents": { "type": "integer", "minimum": 0, "maximum": 1000000 },
+    "tokens": { "type": ["integer", "null"], "minimum": 0, "maximum": 1000000 },
+    "fit": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "matches": { "$ref": "#/$defs/count" }, "total": { "$ref": "#/$defs/count" } },
+      "required": ["matches", "total"]
+    }
+  }
+}

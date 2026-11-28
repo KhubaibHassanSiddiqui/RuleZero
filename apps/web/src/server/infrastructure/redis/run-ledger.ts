@@ -52,8 +52,6 @@ const assertLimits = (limits: ContestLimits): void => {
   );
 };
 
-const identityOf = (lease: RunLease): string => `${lease.fence}|${lease.runId}|${lease.leaseToken}`;
-
 const asOutcome = (reply: unknown): LedgerOutcome =>
   LEDGER_OUTCOMES.find((outcome) => outcome === reply) ?? 'STORAGE_UNAVAILABLE';
 
@@ -76,46 +74,12 @@ export function createRunLedger(
     }
   }
 
-  const refusal = (outcome: LedgerOutcome): { outcome: LedgerRefusal } => ({
-    outcome: outcome === 'OK' ? 'STORAGE_UNAVAILABLE' : outcome,
-  });
-
   return {
     keys,
 
     async admit(request: AdmitRequest): Promise<Admission> {
-      const { runId, phase, envelope, limits, leaseTtlMs, durationMs, recordTtlSeconds, oneTime } = request;
-      const claim = oneTime ? [keys.ownerClaim(runId)] : [];
-      assertId(runId);
-      assertLimits(limits);
-      assertPositive(envelope.calls, envelope.tokens, leaseTtlMs, durationMs, recordTtlSeconds);
-      assertCounts(envelope.costMicroUsd);
-      // The lease must outlive the work, and the record must outlive the lease.
-      if (leaseTtlMs < durationMs || recordTtlSeconds * 1000 <= leaseTtlMs) throw new RangeError('invalid ledger timing');
-      const leaseToken = newId();
-      assertId(leaseToken);
-      const reply = await run(
-        ADMIT_RUN_SCRIPT,
-        [keys.active, keys.budget, keys.paused, keys.fence, keys.run(runId), ...claim],
-        [
-          runId,
-          leaseToken,
-          phase,
-          leaseTtlMs,
-          durationMs,
-          envelope.calls,
-          envelope.tokens,
-          envelope.costMicroUsd,
-          limits.phaseCalls,
-          limits.globalCalls,
-          limits.phaseCostMicroUsd,
-          limits.globalCostMicroUsd,
-          recordTtlSeconds,
-        ],
-      );
-      const admitted = typeof reply === 'string' ? /^OK:([1-9]\d{0,14})$/.exec(reply) : null;
-      if (!admitted) return refusal(asOutcome(reply));
-      return { outcome: 'OK', lease: Object.freeze({ runId, leaseToken, fence: Number(admitted[1]) }) };
+      const call = admissionCall(keys, request, newId());
+      return call.read(await run(ADMIT_RUN_SCRIPT, [...call.keys, ...call.claimKeys], call.args));
     },
 
     async reserve(request): Promise<Reservation> {
@@ -129,7 +93,7 @@ export function createRunLedger(
           RESERVE_CALL_SCRIPT,
           [keys.active, keys.budget, keys.paused, keys.run(lease.runId), keys.calls(lease.runId), keys.rate],
           [
-            identityOf(lease),
+            leaseIdentity(lease),
             reservationId,
             costMicroUsd,
             tokenBound,
@@ -157,7 +121,7 @@ export function createRunLedger(
         await run(
           SETTLE_CALL_SCRIPT,
           [keys.run(lease.runId), keys.calls(lease.runId), keys.budget, keys.paused],
-          [identityOf(lease), reservationId, used.totalTokens ?? '', used.costMicroUsd ?? ''],
+          [leaseIdentity(lease), reservationId, used.totalTokens ?? '', used.costMicroUsd ?? ''],
         ),
       );
     },
@@ -170,13 +134,55 @@ export function createRunLedger(
     async finalize(lease) {
       assertId(lease.runId, lease.leaseToken);
       return asOutcome(
-        await run(FINALIZE_RUN_SCRIPT, [keys.active, keys.run(lease.runId), keys.budget], [identityOf(lease)]),
+        await run(FINALIZE_RUN_SCRIPT, [keys.active, keys.run(lease.runId), keys.budget], [leaseIdentity(lease)]),
       );
     },
   };
 }
 
-function ledgerKeys(prefix: string) {
+/**
+ * The keys and arguments the ledger fragments of admission expect, and how their reply is read.
+ * Shared with the API's admission, so both charge in exactly the same way.
+ */
+export function admissionCall(keys: ReturnType<typeof ledgerKeys>, request: AdmitRequest, leaseToken: string) {
+  const { runId, phase, envelope, limits, leaseTtlMs, durationMs, recordTtlSeconds, oneTime } = request;
+  assertId(runId, leaseToken);
+  assertLimits(limits);
+  assertPositive(envelope.calls, envelope.tokens, leaseTtlMs, durationMs, recordTtlSeconds);
+  assertCounts(envelope.costMicroUsd);
+  // The lease must outlive the work, and the record must outlive the lease.
+  if (leaseTtlMs < durationMs || recordTtlSeconds * 1000 <= leaseTtlMs) throw new RangeError('invalid ledger timing');
+  return {
+    keys: [keys.active, keys.budget, keys.paused, keys.fence, keys.run(runId)],
+    claimKeys: oneTime ? [keys.ownerClaim(runId)] : [],
+    args: [
+      runId,
+      leaseToken,
+      phase,
+      leaseTtlMs,
+      durationMs,
+      envelope.calls,
+      envelope.tokens,
+      envelope.costMicroUsd,
+      limits.phaseCalls,
+      limits.globalCalls,
+      limits.phaseCostMicroUsd,
+      limits.globalCostMicroUsd,
+      recordTtlSeconds,
+    ] as (string | number)[],
+    read(reply: unknown): Admission {
+      const admitted = typeof reply === 'string' ? /^OK:([1-9]\d{0,14})$/.exec(reply) : null;
+      if (!admitted) return { outcome: refusalOf(asOutcome(reply)) };
+      return { outcome: 'OK', lease: Object.freeze({ runId, leaseToken, fence: Number(admitted[1]) }) };
+    },
+  };
+}
+
+export const leaseIdentity = (lease: RunLease): string => `${lease.fence}|${lease.runId}|${lease.leaseToken}`;
+
+const refusalOf = (outcome: LedgerOutcome): LedgerRefusal => (outcome === 'OK' ? 'STORAGE_UNAVAILABLE' : outcome);
+
+export function ledgerKeys(prefix: string) {
   return {
     active: `${prefix}active`,
     budget: `${prefix}budget`,

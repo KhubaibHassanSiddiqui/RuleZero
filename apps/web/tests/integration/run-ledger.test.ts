@@ -1,7 +1,6 @@
 // The paid ledger's real Lua on the in-memory emulation. This does not prove behaviour on Upstash.
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { AdmitRequest, ContestLimits, RunLease } from '../../src/server/ports/budget';
-import { createLedger } from '../../src/server/infrastructure/redis/admission';
 import { contestKeyPrefix, createRunLedger } from '../../src/server/infrastructure/redis/run-ledger';
 import { verifyRunLedger } from '../live/ledger-verification';
 import { memoryRedis } from '../fakes/memory-redis';
@@ -161,7 +160,4 @@ describe('paid ledger client', () => {
     expect(await redis.keys('*')).toEqual([]);
   });
 
-  it('stops the Phase 0 prototype from ever writing contest keys', () => {
-    expect(() => createLedger(runner, prefix)).toThrow(RangeError);
-  });
 });

@@ -129,7 +129,9 @@ describe('per-run allowlist', () => {
     ['an internal address', { ...asset, url: 'http://169.254.169.254/latest/meta-data' }],
     ['a data URL', { ...asset, url: 'data:text/javascript,1' }],
     ['not a URL', { ...asset, url: 'nonsense' }],
-    ['the spike page', { ...page, url: `${origin}/spike` }],
+    ['the hand-off page', { ...page, url: `${origin}/editor/handoff` }],
+    ['random challenge creation', { ...page, method: 'POST', url: `${origin}/api/challenges/random` }],
+    ['challenge creation', { ...page, method: 'POST', url: `${origin}/api/challenges` }],
   ])('denies %s', (_label, facts) => {
     expect(classifyRequest(target, facts)).toBeNull();
   });
@@ -171,8 +173,7 @@ describe('isolation from the target', () => {
 
   it('names no LegacyMart field, label or setting in the production core', () => {
     const generic = sources.filter((file) => /domain|application|ports|infrastructure[\\/]browser/.test(file));
-    // The Phase 0 spike is a temporary diagnostic that is removed before release.
-    const core = generic.filter((file) => !/spike|policy\.ts$/.test(file) || file.endsWith('target-policy.ts'));
+    const core = generic.filter((file) => !/policy\.ts$/.test(file) || file.endsWith('target-policy.ts'));
     expect(core.length).toBeGreaterThan(10);
     for (const file of core) {
       expect(readFileSync(file, 'utf8'), file).not.toMatch(

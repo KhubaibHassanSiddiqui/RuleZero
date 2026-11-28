@@ -5,6 +5,8 @@ import { parseTargetEnv, type EnvSource } from '../env';
 import { challengeConfigSchema, CONFIG_FIELDS, type ConfigField } from './config';
 import { explainRedundantSettings, quoteCents } from './oracle';
 import { quoteInputSchema } from './quote-input';
+import { randomChallengeConfig } from './random';
+import { z } from 'zod';
 import { MAX_CHALLENGE_URL_CHARS, openChallenge, sealChallenge } from './token';
 
 export const MAX_BODY_BYTES = 1_024;
@@ -86,6 +88,25 @@ export async function handleCreateChallenge(request: Request, env: EnvSource, no
     },
     201,
   );
+}
+
+const noSettingsSchema = z.strictObject({});
+
+/**
+ * A challenge with settings generated here. The caller chooses nothing and learns nothing: no
+ * settings, no seed and no notes about them, only the opaque link and when it expires.
+ */
+export async function handleCreateRandomChallenge(request: Request, env: EnvSource, nowMs: number): Promise<Response> {
+  const config = readConfig(env);
+  if (!config) return failure('NOT_READY');
+  if (!noSettingsSchema.safeParse(await readJson(request)).success) return failure('INVALID_INPUT');
+  const { token, expiresAtMs } = sealChallenge(randomChallengeConfig(), config.challengeKey, nowMs);
+  const challengeUrl = `${config.publicOrigin}/challenge/${token}`;
+  if (challengeUrl.length > MAX_CHALLENGE_URL_CHARS) {
+    console.warn(JSON.stringify({ event: 'challenge_url_too_long', variables: ['TARGET_PUBLIC_ORIGIN'] }));
+    return failure('NOT_READY');
+  }
+  return respond({ challengeUrl, expiresAt: new Date(expiresAtMs).toISOString() }, 201);
 }
 
 export async function handleCalculate(

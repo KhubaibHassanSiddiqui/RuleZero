@@ -28,6 +28,12 @@ export const LEDGER_OUTCOMES = [
   'PHASE_COST_CAP',
   'GLOBAL_COST_CAP',
   'RATE_LIMIT',
+  /** API admission only: the run is missing or belongs to another owner. */
+  'NOT_FOUND',
+  /** API admission only: the run is not waiting to be executed. */
+  'NOT_QUEUED',
+  /** The global budget of target submissions cannot hold another run. */
+  'TARGET_CAP',
 ] as const;
 
 /** STORAGE_UNAVAILABLE covers errors and unexpected replies: callers must treat it as refusal. */

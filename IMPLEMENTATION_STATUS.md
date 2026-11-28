@@ -6,11 +6,302 @@ Do not mark items done from planned work. No credentials, plaintext judge challe
 | 0 | **Complete; G0 PASSED 2026-11-27** (with accepted deferrals) | hosted evidence on `0c54457` | Local gate, CI, `verify:g0` 15/15 and removal 2/2 | See "G0: PASSED" |
 | 1 | **Complete; G1 PASSED 2026-11-27** | `88546e9`, pushed | Local gate, CI, owner private-window check | None for Phase 1 |
 | 2 | **Complete 2026-11-28** (limitations recorded; no named gate) | `eeefb94`, pushed | Local gate, CI, hosted checks 28/28, removal 6/6 | None for Phase 2; diagnostic code removal blocks release |
-| 3 | **Complete; G2 PASSED 2026-11-28** (live run 3, after two failed runs; entry-point close-out owner-reported; reliability concerns recorded) | `86912ea` (code); G2 records `db163fb` pushed (owner-approved, 2026-11-28): `ci` run 46129986090 and `secret-scan` run 46129986144 succeeded, both apps deployed; at 14:37 local web 200 paused, target 200, `/api/owner-run` and diagnostic routes 404 without a token (this note and the close-out are committed locally, **not pushed**) | "G2: PASSED" | None for Phase 3; temporary code removal blocks release |
-| 4 | Not started | — | — | — |
+| 3 | **Complete; G2 PASSED 2026-11-28** (live run 3, after two failed runs; entry-point close-out owner-reported; reliability concerns recorded) | `86912ea` (code); G2 records `db163fb` pushed (owner-approved, 2026-11-28): `ci` run 46129986090 and `secret-scan` run 46129986144 succeeded, both apps deployed; at 14:37 local web 200 paused, target 200, `/api/owner-run` and diagnostic routes 404 without a token the close-out was later pushed as `3f1d2d2`, see "Phase 3 close-out push" | "G2: PASSED" | None for Phase 3; temporary code removal blocks release |
+| 4 | **In progress. G3 NOT passed.** Built and tested offline; real-Redis verification passed on the second run (owner-run); checkpoint C step 2: admission defect fixed, review finished, committed locally, not pushed | local commit (not pushed) | See "Phase 4 checkpoint C" | Nothing hosted; an executing run cannot be shown while paused |
 | 5 | Not started | — | — | — |
 | 6 | Not started | — | — | — |
 | 7 | Not started | — | — | — |
+
+## Phase 3 close-out push (supplied by the owner from the previous session)
+Results supplied by the owner at the start of the Phase 4 session; not re-checked in it, apart from local `main` being at `3f1d2d2`, clean and level with its `origin/main` tracking ref at its start. This supersedes the "not pushed" note about the Phase 3 close-out.
+- `3f1d2d2` was pushed. `ci` run 46133885824 and `secret-scan` run 46133885628 succeeded.
+- Both deployments completed. Web health 200 paused; target health 200.
+- Without a token, `/api/owner-run` and the web diagnostic routes returned 404.
+- Disabling the owner-run entry point is recorded as the owner's report only.
+- Owner-reported at the start of Phase 4: `RUNS_PAUSED=true` is kept; `OWNER_RUN_ID`, `OWNER_RUN_TOKEN` and `SPIKE_TOKEN` are removed; target diagnostics are disabled. Not verified: no variable was read.
+
+## Phase 4 checkpoint C (2026-11-28): hosted verification plan. Approved; step 1 done
+The owner approved the plan and step 1 ("Approve, start step 1"). That approval covered only step 1 (local work). Commit, push (which deploys), and the hosted requests each need their own approval. `RUNS_PAUSED` stays `true` throughout; no pause exception, no paid or gateway request. If any step fails or differs from the expectation, stop: no retry, reset or deletion. **Nothing hosted has been run.**
+
+### Step 2: STOPPED during review, nothing staged or committed
+Owner approved review and commit ("Approve review, commit"). The review found a defect, so nothing was staged.
+- **Defect (release-blocking until fixed):** `apps/web/src/server/infrastructure/redis/run-ledger.ts`, `admissionCall().read`: the reply pattern is `/^OK:([1-9]d{0,14})$/`; the committed `3f1d2d2` has `\d`. A backslash was lost while the code was moved in Phase 4 (uncommitted, never deployed).
+- **Effect (pattern confirmed with Node; callers read from code):** `OK:3`-`OK:9` match, `OK:10` and higher do not. Both `ledger.admit` and the API's `repository.admit` use it. From fence 10 the script would admit (charge 12 calls, take the lease, mark the run active) while the app reports `STORAGE_UNAVAILABLE` and never finalizes, so the charge is never released. Production fence was reported as 3; executions and manual comparisons both advance it.
+- **Why the gate and both live runs missed it:** every test and verification namespace keeps the fence below 10. Their results stand but do not cover this.
+- A scan of the added lines for other lost `\d`, `\s`, `\w`, `\b` escapes found no second case (a pattern search, not proof).
+- Review progress: file list, hooks, remote and deleted-file references checked (no kept file refers to deleted code outside the status files); modified application, LegacyMart, config and e2e diffs read. **Not yet reviewed:** modified tests and docs, all new files, example env check.
+- Proposed (needs approval): restore `\d`; add an offline regression test that admits through both paths with a fence of 10 or more, shown to fail on the current line; rerun the gate; finish the review. No Lua script changes.
+
+### Step 2 continued: defect fixed, review finished, awaiting commit approval
+Owner approved the fix and finishing the review ("Yes, fix and test"). This supersedes "Not yet reviewed" and "Proposed" above. **Still nothing staged or committed.**
+- New `tests/integration/admission-fence.test.ts` (10 cases: ledger admission, and API execute then compare, after fences 3, 8, 9, 99, 12,344). On the defective line 6 failed (every case reaching fence 10 or higher) and 4 passed; after restoring `\d`, 10/10. The fixed line is identical to the one in `3f1d2d2`. No Lua script changed, so the real-Redis result is not invalidated; it still never exercised a fence of 10 or more, and neither will a hosted check while paused.
+- Gate on the fixed code: frozen install (offline), `lint`, `typecheck`, `build`, `verify:trace` pass; unit 457/457; integration 226/226; browser 107/107; Playwright 13/13; `audit --prod` no known vulnerabilities; `secrets:test` 16/16; `secrets:tree` clean, 229 files; `secrets:history` clean; `git diff --check` clean.
+- Review: modified diffs and new application, LegacyMart, route, test and export-contract files read (test and script files written earlier in these checkpoints were reviewed when written and by the gate, not all reread); deletions checked by name and for remaining references. No further defect found; this is one reviewer, who also wrote most of the code, not an independent review. Env examples: secret-like names in `.env.web.example` and `.env.target.example` are blank, `.env.example` is unchanged. No focused or skipped tests or `debugger` statements; no new deployment address, email address or user path found by pattern search.
+- For the owner before committing: this file, in a public repository, now records the owner-reported production call counters and fence. No money amount or balance is recorded, but with the caps used in tests and docs the remaining calls could be inferred (docs/13 says not to show remaining budget publicly; it speaks of the public app).
+- **Owner approved the local commit with these values kept ("Yes, commit").** The commit that contains this line is that commit. It is **not pushed or deployed**; "uncommitted" and "nothing committed" in the Phase 4 records above and below describe earlier points in time. The deployed apps still run `3f1d2d2`.
+
+### Step 1 result (local only, 2026-11-28)
+- New `scripts/smoke/g3-paused.mjs` (H1-H12). Usage: `node scripts/smoke/g3-paused.mjs <web origin> <target origin>`; https origins only.
+- New `tests/integration/g3-paused-script.test.ts`, 9/9: the script passes against the real handlers on the **emulation** with invented origins (health and LegacyMart replies are stand-ins), leaving no budget, fence, claim, lease or ledger key and sending no model or target submission; stops after one request when not paused; sends no execute or compare once health stops saying paused; stops at the first failed check; prints no link, token, cookie, run ID or origin, and only the name of a request error. With the pause guard temporarily disabled 2 tests failed (restored).
+
+| Gate command (final code) | Result |
+|---|---|
+| `pnpm.cmd install --frozen-lockfile` (run with `--offline`, nothing downloaded), `lint`, `typecheck`, `build` | pass |
+| `test:unit` / `test:integration` | 457/457, 216/216 |
+| `verify:trace` | pass, including execute and compare |
+| `test:e2e` | 107/107 browser tests, 13/13 Playwright |
+| `audit --prod`, `secrets:test`, `secrets:tree`, `secrets:history`, `git diff --check` | no known vulnerabilities; 16/16; 228 publishable files clean; history clean; clean |
+
+48 untracked files: no trailing whitespace or conflict markers. Nothing staged, so `secrets:staged` has had nothing to scan. `secrets:history` covers committed history only. The status edits after this table were checked again with `git diff --check` and `secrets:tree`.
+
+### Steps
+1. **Local.** Write `scripts/smoke/g3-paused.mjs` (checks below) and test it offline against the real handlers on the emulation, including that it stops when health does not say paused. Then the whole gate on final code: `pnpm.cmd install --frozen-lockfile`, `lint`, `typecheck`, `test:unit`, `test:integration`, `build`, `verify:trace`, `test:e2e`, `audit --prod`, `secrets:test`, `secrets:tree`, `secrets:history`, `git diff --check`. (Frozen install, build, trace, e2e and audit last ran before the later test-only changes.)
+2. **Commit (approval).** Review every changed, deleted and untracked file; check example env files hold placeholders only; stage by name; `secrets:staged`; commit with hooks.
+3. **Push (approval; it also deploys both production projects).** First: the remote is the personal `KhubaibHassanSiddiqui/RuleZero`; hosted health says paused; the owner confirms web Production `RUNS_PAUSED=true` and reads `budget` and `fence` as a baseline (expected as above). Then push `main` with hooks.
+4. **After the push.** `ci` and `secret-scan` succeed for the commit; both deployments are ready on that commit; build output shows no tracing error. Settings: no new web variable is needed (Phase 4 only removed env parsers). Recommended: leave LegacyMart `RULEZERO_PUBLIC_ORIGIN` unset until Phase 5, since nothing opens the popup yet.
+5. **Hosted checks (approval).** Zero model cost. The script reads no secret, takes only the two public origins, and prints check names, status codes and booleans: never a challenge link, cookie or run ID. It first requires health `{"status":"ok","paused":true}`, rechecks that before every execute or compare, and stops at the first failure.
+6. **Owner readback.** `budget` and `fence` equal the baseline (compare values, not order), with no `targets_*` field. Then record the results and stop for G3 review.
+
+### Hosted checks and expectations
+| # | Check | Expected |
+|---|---|---|
+| H1 | Health, both apps | web `200` paused; target `200` |
+| H2 | Removed routes: web `owner-run` and three `spike` routes; target `/spike`, spike calculate, three diagnostic routes (each with its method) | `404` |
+| H3 | `POST /api/session` | `200`; cookie `__Host-rz_session`, `HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/`; `Cache-Control: no-store`; no CORS header |
+| H4 | `POST` with a missing or wrong origin, wrong content type, extra body field; create without a session | `403` or `400` as in docs/17 |
+| H5 | `POST /api/challenges` once; LegacyMart `/editor/handoff` | `201` with a link on the exact target origin; handoff `404` while its variable is unset |
+| H6 | Create with `mode:"api"` and with a foreign target URL | `400` |
+| H7 | Five parallel creates with one idempotency key; then the same key with another body; then a new key | all `202` with one run ID; `409`; `429 BUSY` |
+| H8 | Snapshot and events in separate requests | `200`, `QUEUED`, link redacted, cost `null`, contract-valid |
+| H9 | A second session, and no session, on snapshot, events, export, cancel, execute, compare; a random run ID | the same `404` |
+| H10 | Execute twice, then snapshot | `503 NOT_READY` both times; still `QUEUED`, no new event, no usage or target attempts |
+| H11 | Compare and export on the queued run | `503 NOT_READY`; `409` |
+| H12 | Cancel twice; snapshot, events, export; then a new create and its cancel | `202 CANCELLED`; terminal; export `200` and contract-valid; the second create is accepted (queue slot freed) |
+
+Effects on the **production** namespace: two run records with their idempotency and queue keys, and rate counters, all with expiry (a run that never executes: 15 minutes); one stateless LegacyMart challenge. Creation uses 2 of the 20 per hour allowed for everyone. Estimated under 1,000 Redis commands. Budget, fence and claims are not written.
+
+### Cannot be shown while paused
+Any executing run on the deployment: ledger admission through the route, Chromium launch in the **execute and compare** bundles (removing the diagnostic routes also removes the only hosted browser check; local build and `verify:trace` are the substitute and prove less), held duration against `maxDuration` 300, progress polling, cancellation during work, reconciliation, target charging, freeze, holdout, successful compare, and real model behaviour. H7 sends separate requests but cannot show they reached separate instances. The popup is not checked while unset. So hosted evidence for G3's holdout, compare, partial-state and active-cancellation items stays **missing**; this plan does not by itself pass G3, and the owner decides what follows.
+
+### Risks and rollback
+Pushing `main` replaces both production apps. It removes the temporary code, and adds LegacyMart's public random-challenge route, which has no rate limit (release blocker 3; it stores nothing but costs function invocations). Rollback, owner action: promote the previous `3f1d2d2` deployments; those contain the temporary code, disabled only while its variables stay removed. New Redis keys expire and the old code does not read them.
+
+## Real-Redis verification, second run: PASSED (owner-run, output supplied by the owner)
+Owner approved one more run ("Approve second run") and ran the same command (99.21 s, 1/1 test passed), on the fixed check. The automated session sent no hosted command.
+- `ledger: checks 28/28` (168 test keys) and `run state: checks 38/38` (269 test keys), all under `rz:verify:`. This includes `aModelIsFrozenOnce` (the empty `modelHash` fix, previously confirmed only on the emulation) and the Phase 3-shaped compatibility checks.
+- `contest budget unchanged: true`; `contest fence unchanged: true`.
+- `contest budget field order changed across 20 idle reads: true`: **observed on Upstash**, the same hash comes back in differing field order with no test running. This explains how the first run's order-sensitive check could return `false` on unchanged data; the first run's own two reads were not saved, so it stays recorded as failed.
+- Application code reads one whole hash (`READ_SCRIPT`), and both the script and `storedRun` look fields up by name.
+- Limits: parallel REST requests from one local process, not separate Vercel instances; no route or deployment was exercised. Which database the local settings point to was not separately confirmed. A later change to any ledger or run-state script needs a new run.
+
+## Real-Redis verification, first run: FAILED (owner-run, output supplied by the owner)
+Owner approved one run ("Approve Redis run") and ran `pnpm.cmd test:redis:live apps/web/tests/live/run-ledger.test.ts` (79.72 s, exit code 1). The automated session sent no hosted command.
+- `ledger: checks 28/28` (168 test keys) and `run state: checks 38/38` (269 test keys), all under `rz:verify:`.
+- **`contest budget and fence unchanged: false`**, which failed the test. **This run is not a pass.** It also does not satisfy the G3 real-Redis requirement. No rerun without new approval; `RUNS_PAUSED` stays true.
+
+Code review afterwards (no Redis access, no env file read):
+- No path to a production key was found. Both suites reject any key outside `rz:verify:<id>:`; every key argument of every `redis.call` in the two production script files and two verification files comes from `KEYS` (directly or through a local set from `KEYS`); no key name is built from text; the end-of-run expiry covers only keys that passed the guard. The only other direct calls are the two read-only reads of production `budget` and `fence`.
+- **Defect in the check:** it compares the `HGETALL` reply as one ordered string. Redis does not guarantee `HGETALL` field order, so two reads of an unchanged hash with several fields may differ. The comparison was rewritten in Phase 4 (the committed version compared the budget hash the same way, without the fence).
+- **Likely cause, not proven:** Upstash returned the fields in a different order. The earlier passing live run came before the first paid run, so the production hash was probably empty then, and an empty hash cannot show this. Upstash's ordering has not been observed.
+- **Not ruled out:** a real change between the two reads (for example by another writer). The run saved only the boolean, so its two reads cannot be compared again.
+
+Needed before another run: (a) the owner checks production `budget` and `fence` against the ledger-rule expectation and reports only whether they match: `calls_total` 16, `calls_development` 16, `cost_total` 0, `cost_development` 0, no `targets_*` fields, fence 3 (never read before, so this is a derivation); (b) with owner approval, change the check to compare sorted field/value pairs, report budget and fence separately, and report whether repeated reads with no test running between them differ in order.
+
+**(a) Done, owner-reported:** after the failed run the owner viewed both keys in the Upstash console and reports that all the expected values above match. No value was read by the automated session; which database the local settings point to was not separately confirmed. This is strong evidence that the verification did not charge or overwrite the production values: its Phase 3 compatibility case seeds these same numbers, but the steps after the seed would leave fence 4 and `targets_*` fields. It does **not** prove that field order caused the `false`, and it does not turn the run into a pass. (b) awaits approval.
+
+**(b) Done, offline only (owner-approved, "Yes, fix the check"; supersedes "(b) awaits approval").** Only test code changed: new `tests/live/contest-state.ts`, used by `tests/live/run-ledger.test.ts`, and new `tests/integration/contest-state.test.ts`. Production code and every ledger and run-state script are unchanged.
+- Compares every budget field and value, sorted by field name, plus the fence; budget and fence are reported separately and both must be unchanged. A reply of an unexpected shape fails the check.
+- Before either suite, 20 budget-only reads report whether the field order changed between them. It decides nothing; `false` would not show the order is stable.
+- The two scripts are single `HGETALL` and `GET` reads (a missing fence reads as empty: the emulator and Redis differ on a missing key without it).
+- Offline results: new tests 18/18; with the sort removed 4 failed, with the budget comparison disabled 8 failed, with the fence comparison disabled 2 failed (temporary edits, restored); `lint`, `typecheck` pass; unit 457/457; integration 207/207; `secrets:tree` clean, 226 files; `git diff --check` clean; no whitespace or conflict findings in the two new files; nothing staged. Build, `verify:trace`, `test:e2e` and `audit` not rerun: no application code changed.
+- **Not shown:** anything on Upstash. A new owner-approved run is needed. Expected: the field-order line (`true` or `false`), `ledger: checks 28/28`, `run state: checks 38/38`, every test key under `rz:verify:`, `contest budget unchanged: true`, `contest fence unchanged: true`. It adds read-only production reads: 20 for the order probe plus budget and fence before and after.
+
+## Phase 4 checkpoint B (2026-11-28, Windows 11, local only): offline checks pass; awaiting owner review
+**Secret-scan finding resolved (owner-approved, "Yes, fix it"; supersedes the blocked entries below, kept as history).** The test constant was renamed to `STORE_STUB` in the harness and the one test importing it; its value is unchanged, and no scanner rule, hook or allowlist was touched. Rerun on that code: `secrets:test` 16/16; `secrets:tree` **clean, 224 publishable files**; `secrets:history` clean; lint, typecheck pass; unit 457/457; integration 189/189; HTTP end-to-end 2/2; `git diff --check` clean; 44 untracked files with no trailing whitespace or conflict markers. Frozen install, build, `verify:trace`, the full `test:e2e` and `audit --prod` were not repeated: they passed on the same production code, and only those two test files changed since. Nothing is staged, so `secrets:staged` has had nothing to scan.
+
+### First attempt (history): stopped on the finding
+The owner accepted D1-D16 ("Accept all"). Nothing is committed, pushed or deployed. No hosted Redis command, gateway or paid request, download or subagent. **G3 is not passed.** The deployed apps still run `3f1d2d2`, including the temporary code.
+
+### Blocking: `secrets:tree`
+- `pnpm.cmd secrets:tree` is **BLOCKED**: one finding, rule `rulezero-secret-assignment`, `apps/web/tests/fakes/api-harness.ts` line 63 (redacted report). The line gives the storage-token variable a **constant** holding a made-up test placeholder; the rule reads the constant's name as the value. No real secret is involved.
+- Per CLAUDE.md the work stopped there. Nothing was changed to clear it; no rule, allowlist or hook was touched. `secrets:history` is clean (this code is not committed); `secrets:test` 16/16.
+- **Proposed (needs approval):** rename that constant in the test harness to a shorter name the rule does not read as a value, then rerun all three secret commands and the tests that import it.
+
+### Built
+- Run state machine, snapshot and start-run Zod forms, new `contracts/run-export.schema.json` v1 (D3) with parity tests.
+- Redis run repository: `create`, API admission and finalization **composed from the ledger's own Lua fragments**, fenced `append` (idempotent by revision, the only write resent), `chargeTarget`, `control`, queued and active cancel, `reconcile` (releases nothing), owner-checked reads, compare begin/end on the one `active` lock, rate limits. `reserve` and `settle` Lua are unchanged; `admit` and `finalize` were split into fragments and `LEDGER_OUTCOMES` gained `NOT_FOUND`, `NOT_QUEUED`, `TARGET_CAP`.
+- Durability: `run-journal.ts` (checkpoint before every model dispatch and target submission, per-attempt records, freeze before holdout, latched failure, leak guard, cost kept private), a 2 s cancel watcher that aborts the gateway fetch and browser, one finalization, reconciliation on reads.
+- API: session, create, execute, snapshot, events, cancel, compare, export, `POST /api/challenges`. `request.signal` is not wired to cancel.
+- 18A: LegacyMart `POST /api/challenges/random` and `/editor/handoff` (404 unless `RULEZERO_PUBLIC_ORIGIN` is set; owner-set, not a secret); `parseChallengeHandoff` for Phase 5.
+- D14: all listed temporary code removed **from the tree**. Gitleaks rules, claim keys and the ledger's one-time admission were kept. `verify:trace` now covers execute and compare.
+- Docs: `docs/17-api.md` (API reference, retention, limits, client flow); Phase 4 decisions in docs/06 and 13; contracts README, docs/15, 16, README.
+
+### Commands (final code unless noted)
+| Command | Result |
+|---|---|
+| `pnpm.cmd install --frozen-lockfile`, `lint`, `typecheck`, `build` | pass |
+| `test:unit` / `test:integration` | 457/457, 189/189 |
+| `verify:trace` | execute and compare OK (272 files rebuilt, 4 Chromium archives each) |
+| `test:e2e` | 107/107 browser tests, 13/13 Playwright |
+| `audit --prod`, `secrets:test`, `secrets:history`, `git diff --check` | no known vulnerabilities; 16/16; clean; clean |
+| `secrets:tree` | **BLOCKED** (above) |
+
+- The untracked-file whitespace check did not run properly (the `grep` pipeline exited 123); redo it.
+- Built manifest: `maxDuration` 300 for execute, 60 for compare (configuration only).
+- **Counts changed:** before Phase 4 unit+integration were 688/688. D14 removed 126 of them: tests only of the removed code (files `ledger`, `limits-probe`, `owner-run`, `spike-adapter`, `spike-diagnostics`, target `diagnostics`, and the spike or owner parts of `browser-policy`, `env`, `health`, `paid-policy`, `budgeted-model`, `run-ledger`, target `target`). Also removed: `spike-sessions` and `spike-failures` (6 browser tests; the serverless-flag two-browser case was ported to `adapter-lifecycle`, redirect, cancel, closed-browser and fresh-session cases were already covered), live `upstash`, `e2e/phase2-diagnostics`, and 4 diagnostic tests in `foundation.spec` (replaced by "removed routes are absent" and "API fails closed").
+- The existing exhaustive rule-engine test took 3.5 s alone and exceeded its 5 s limit twice when unit and integration ran in **one** vitest command beside the new CPU-heavy cases. It passes in the separate gate commands. Unchanged; thin margin. The earlier unidentified integration failure did not recur.
+
+### Evidence (local; Redis is the **ioredis-mock emulation**; model replies **scripted**)
+- `tests/browser/api-http.test.ts` over real HTTP: built LegacyMart, real Chromium, orchestrator, repository, ledger Lua and evaluator: create, execute with concurrent polling, COMPLETE with 2 counterexamples and 30/30 holdout, all events once in order, compare 218.30 = 218.30, export; only challenge page, assets and quote requests reached the target. Second case: a real random challenge, with no hidden setting name in Redis values, model requests, events, export or logs, and no admission or call when creating it.
+- Integration: lifecycle and contracts; concurrency and cancellation (during a model call, during a submission, just before finalization); ownership on six routes; session and origin; limits; every pre-dispatch guard; failed append, charge, reserve, settlement and freeze; lost append reply; outage, 503 and reconciliation. Popup hand-off checked in Playwright, including a foreign opener receiving nothing.
+- `tests/live/repository-verification.ts`: **38/38** on the emulation, including compatibility with Phase 3-shaped state (synthetic numbers). A temporary mutation test (deleted) removed 15 rules one at a time in memory; all 15 were caught. The first attempt was invalid (the emulator shares data between instances) and was rerun with separate namespaces.
+- Contention was parallel calls in **one process**: not separate instances.
+
+### Found and fixed during testing
+1. A missing `HMGET` field is truthy in the emulator but `false` on Redis; the freeze was refused. `modelHash` now starts as an empty string and is compared explicitly. **The live run must confirm this on Redis.**
+2. Manual compare rejected an unchanged form because stored keys came back in schema order; snapshots are now compared canonically.
+3. After a settlement that could not be written, no model call followed but **target submissions continued**. It now ends the run like any failed durable write (stricter than Phase 3).
+
+### Implementation choices to review
+No session on create or challenge: 403 `ORIGIN_DENIED` with "A valid session is required." (docs/06 lists no code for it). Compare: busy 409 `BUSY`, quota 429 `BUDGET_EXCEEDED`. If a target charge is refused mid-batch (deadline, cap), recorded evidence is kept but that batch's earlier probes are not analysed for counterexamples. The read limit (90 a minute per session) allows one tab polling every 2 s, not two; 240 global is about four viewers.
+
+### Redis commands (measured on the emulation: one per script plus each `redis.call`)
+One run with 41 submissions and 7 calls: **1,342**, without idle watcher reads (about 3 each). Create 15, snapshot poll 9, events poll 8, export 12, compare 28. A 2 s viewer is about 17 per tick. Consistent with the checkpoint A estimates; Upstash's own billing was not observed.
+
+### Proposed real-Redis verification (D16; **not run, not approved**)
+After the secret-scan fix, the owner runs:
+`pnpm.cmd test:redis:live apps/web/tests/live/run-ledger.test.ts`
+- Runs the ledger checks (28) and the run-state checks (38). Writes only under `rz:verify:<random>:` (a guard rejects any other key; scripts touch only passed keys). Run data lives at most 600 s; every test key, including test counters and claims, gets a 600 s expiry at the end. A killed process can leave only test counters, fence or claims without one.
+- Reads the contest budget hash and fence number before and after and prints only whether they are unchanged. Consumed production claims cannot be touched: no key outside the test prefix is passed.
+- Output: check names, booleans, totals. Expected: 28/28, 38/38, all keys under `rz:verify:`, contest budget and fence unchanged. Probably 1-2 minutes and under 15,000 commands (estimate).
+- Limit: parallel REST requests from one local process, not separate Vercel instances. Any later script change needs a new run.
+
+### Still open
+Real Redis; anything hosted (checkpoint C plan not written); real model behaviour on this path; Vercel duration, bundle launch, cancellation and cold starts; branch coverage; selected-repeat nondeterminism detection (**open before judging**); the G2 reply-limit concerns; API fallback; gateway cost reconciliation.
+
+### Note on a command mistake
+A reference search used the glob `.env*` at the repository root, and a later command with the same glob was stopped by the permission classifier. The output of the first showed lines from `.env.web.example` only. Whether an ignored env file exists at the root was not checked; if it does, that search read it without printing a matching line. The glob was not used again.
+
+## Phase 4 checkpoint A (2026-11-28): plan only; accepted by the owner ("Accept all", D1-D16)
+**What ran:** reading of specs, contracts and code; `git status`, `git log`, `git ls-files`, `git remote -v` (tree clean at `3f1d2d2`); one Vercel documentation search and one web search. No test, build, install, Redis, deployment, gateway or paid request. No file changed except this one. No subagent.
+
+**Looked up:** Vercel aborts `request.signal` on client disconnect only where `vercel.json` sets `supportsCancellation` (this repo has no `vercel.json`). Upstash bills an `EVAL` as one command **plus one per `redis.call` inside it** ([billing docs](https://upstash.com/docs/redis/overall/billing), via search summary). The storage limit of the owner's plan is unverified.
+
+### Scope and files
+- **New, web:** routes `api/session`, `api/runs`, `api/runs/[id]` and its `execute`, `events`, `cancel`, `compare`, `export`; HTTP handlers, errors, request guard and session cookie under `infrastructure/`; `ports/run-repository.ts`; `redis/run-repository.ts` and its scripts; application `run-service`, `run-journal`, `execute-run`, `compare-run`, `export-run`; Zod forms of `start-run` and `run-snapshot` (**none exist yet**); the state machine; `docs/17-api.md` (synthetic examples only).
+- **Changed:** `orchestrator.ts`, `run-events.ts`, `experiment-runner.ts`, `experiment-run.ts`, `experiment-tools.ts`, `verifier.ts`, `budgeted-model.ts`, `run-ledger.ts`, `run-ledger-scripts.ts`, `ports/budget.ts`, `config/env.ts`, `next.config.ts`, `verify-serverless-trace.mjs` (execute and compare routes), live verification, E2E, TASKS, this file. `agent-session.ts` only if needed.
+- **Target (only after D12/D13):** random-challenge endpoint and generator, optional hand-off page, `RULEZERO_PUBLIC_ORIGIN` (not a secret; owner sets it).
+- No new dependency and no new secret type, so no new Gitleaks rule; every existing rule stays.
+
+### Redis keys (prefix `P` = `rz:v2:<namespace>:`)
+| Key | Content | Expiry |
+|---|---|---|
+| `P active`, `budget`, `paused`, `fence`, `rate:gateway` | unchanged; `budget` gains `targets_total`, `targets_<phase>` (absent = 0, no backfill of Phase 2/3 submissions) | `active` 360 s (compare 90 s); `rate:gateway` 60 s; others none |
+| `P run:<id>`, `calls:<id>` | existing ledger record and reservations, unchanged shape; `calls` gains a private per-call gateway cost (D2) | `RETENTION_HOURS` from admission |
+| `P owner-run:<id>` | consumed one-time claims, kept | none |
+| `P doc:<id>` | owner HMAC, request hash, **target URL**, status, round, version, latestSeq, counters, usage, cancel flag, times, error code, lease identity, frozen model and hash, verification, manual quota, stored bytes | run expiry |
+| `P events:<id>`, `obs:<id>`, `models:<id>`, `manual:<id>`, `report:<id>` | ordered events; attempts (observation, kind, purpose); candidates; comparisons; terminal report | run expiry |
+| `P idem:<ownerHash>:<uuid>` | request hash and run ID | follows its run |
+| `P queue:<ownerHash>` | the owner's one queued or active run | follows its run; deleted when it ends |
+| `P rl:<route>:<scope>:<window>` | fixed-window counters, global and per owner | window |
+
+`doc:` is separate from `run:` because ledger admission treats an existing `run:<id>` as `DUPLICATE`. No `KEYS`/`SCAN`, no flush; scripts touch only passed keys; no `cjson` (emulation support unverified).
+
+### Atomic operations
+`create` (rate, idempotency same/changed, one per owner, doc + idem + queue) · `admit` (existing ledger admission **plus** owner, `QUEUED`, not cancelled, global target headroom; sets `DISCOVERING`) · `reserve`, `settle` (**unchanged**) · `append` (live lease identity, active status, expected version and next seq, size caps; events, observation, candidates, doc fields; returns the cancel flag) · `chargeTarget` (lease, pause, cancel, Redis-clock deadline, run and global target caps) · `freeze` (lease, no earlier freeze; model, hash, event) · `requestCancel` (owner; sets doc and ledger flags; ends a queued run) · `finalize` (live lease and active status, once; terminal fields and events, report, existing release of never-reserved calls, lock and queue removal; a set cancel flag selects `CANCELLED`) · `reconcile` (active status and no matching live lease: terminal, **releases nothing**) · `compareBegin`/`compareEnd` (owner, terminal with frozen model, quota ≤5, global target cap, takes and frees `active`; a started compare stays counted) · `ownedRead` (rate, owner, snapshot or events).
+An appended batch whose reply is lost may be resent once (idempotent by version). Reservations, charges, admission and finalize are never retried.
+
+### State machine
+`QUEUED -> DISCOVERING` (admit only) or `CANCELLED` · `DISCOVERING -> COLLECTING` · `COLLECTING -> INFERRING | VERIFYING` · `INFERRING -> CHALLENGING | VERIFYING` · `CHALLENGING -> COLLECTING | INFERRING | VERIFYING` · any active `-> PARTIAL | FAILED | CANCELLED` · `COMPLETE` only from `VERIFYING`. Terminal states never change; compare changes only the manual quota and rows. Cancel against finalize: the first script wins; an accepted cancel (non-terminal at acceptance) always ends `CANCELLED`, keeping evidence. Reconciled runs get `errorCode INTERRUPTED`: `CANCELLED` if cancel was set, else `PARTIAL` with evidence, else `FAILED`. Never resumed.
+
+### Compatibility with existing state
+Same namespace, counters, reservations and claims; nothing reset or migrated. Admission charges the same fields, 12 calls per run; no earlier usage is charged again and no remaining allowance is assumed. A Phase 3 ledger record has no `doc`, so every route answers 404 for it. Tests seed Phase 3-shaped state (synthetic numbers, a consumed claim, a closed and an open ledger record) in an isolated namespace and check the new scripts against it. **Changing admit, finalize and cancel invalidates the 28-check real-Redis result:** the whole verification is rerun with the new checks.
+
+### Durable writes
+- `emit` stays synchronous (validate, assign seq, queue); the recorder gains an awaited `flush()` into an injected sink (in memory by default).
+- Enforced at boundaries, not only by orchestrator convention: the model wrapper flushes before reserve; the browser wrapper flushes and charges the target attempt before each submission.
+- `ExperimentRunner` gains an awaited per-attempt hook: observation and `experiment_result` are committed together before the next submission (today the event is emitted after the whole batch).
+- Freeze is committed before the holdout browser is created or the seed read. Verification progress is stored with each holdout attempt.
+- The first failed write latches: the run signal aborts, no further reserve or submission happens, `COMPLETE` is impossible, finalize is tried once. If it fails, execute answers 503 and reconciliation ends the run after lease expiry with the envelope still charged.
+- Terminal `stage_changed` and `run_ended` are committed only by `finalize`.
+
+### Cancellation of work in progress
+Cancel may reach another instance, so Redis is the only channel. Execute owns an abort controller. Every write returns the cancel flag, and a watcher reads it every 2 s while no write has happened. On abort the signal stops the gateway fetch (unknown usage stays charged) and closes the browser (the attempt is recorded as `CANCELLED`). Appends stay allowed after cancel; reserve and charge refuse. `request.signal` is **not** wired to cancel, so a refresh does not kill a run; `supportsCancellation` stays off. A platform kill relies on lease expiry and reconcile, not on `finally`.
+
+### Retention and size limits
+- Session cookie 24 h (D11). Never-executed run: 15 min (D9). From admission: until `createdAt` + 24 h, at least 1 h after admission. Challenge links still expire after 24 h; then compare reports the target unavailable and stored evidence stays readable.
+- Request body ≤16 KiB. Events ≤500, ≤8 KiB each, ≤768 KiB per run, with the existing reserved terminal slots. Observations ≤105. Candidates ≤9, ≤16 KiB each. Report ≤64 KiB. Event page ≤100. Export ≤1 MiB. About 1 MiB per run worst case (typical size not measured).
+
+### Estimated Redis commands (billed, inner calls included; estimates, not measurements)
+| Work | Estimate |
+|---|---|
+| Per attempt (charge + record) / per paid call (reserve about 32 + settle about 8) | about 14 / about 40 |
+| Run like G2 run 3 (54 attempts, 9 calls, 46 s) | about 1,500 |
+| Worst run (100 attempts, 12 calls, 180 s) | about 2,500 |
+| One poll tick (snapshot + events) / viewer at 2 s for 180 s | about 13 / about 1,200 |
+
+Against 500,000 per month (owner-reported): about 135 worst or 250 typical watched runs; the 120 judging calls cap paid runs far below that. Terminal runs are not polled. **Abuse can still drain the quota** (a refused request costs commands; signature-invalid cookies cost none). Runs then fail closed, but the demo is unavailable. Release blocker without a Vercel firewall rule (needs approval).
+
+Proposed limits (owner / global): create 2 per hour (docs/08) / 20 per hour; execute 6 / 30 per minute; reads 90 / 240 per minute; cancel 10 / 60 per minute; compare 10 / 30 per minute; challenge creation 5 per 10 minutes / 30 per hour. No per-IP limit.
+
+### Acceptance tests (offline)
+- **Concurrency:** parallel create and execute; same and changed idempotency; one lease; expiry; stale append, freeze, finalize, state change; duplicate reservation, settlement, finalize; reconcile; cancel against finalize both ways; execute on active and terminal runs.
+- **Budget and failure:** every cap including rate and global target, both enforcement modes, pause flag and `RUNS_PAUSED`, deadline, ambiguous provider failure, unknown usage, Redis down at each barrier; assert zero dispatches and submissions after any refusal.
+- **Security:** missing, tampered, expired cookie; bad Origin and content type; a second session on every run route (same 404 as missing); bad URL, body, cursor; rate limits across new cookies; no token, secret or cost in responses, logs, events, exports.
+- **Persistence and verification:** pagination without gaps or duplicates, reads from a second repository instance, terminal immutability, freeze before seed, holdout isolation, null accuracy, partial and failed outcomes, compare quota and no model or score change, export contract and size, unavailable target, cleanup, shared lock.
+- **HTTP end to end:** handlers served over a local HTTP server in the test: create, execute with concurrent polling, snapshot, compare, export; real orchestrator, Lua (emulation), Chromium tools and evaluator; scripted model replies injected as dependencies. Production wiring has no switch that selects a fake.
+- **18A (if approved):** random settings valid, observable and not returned; setting names and preset names absent from web Redis values, model requests, events, export and logs; creating a challenge makes no admission, reservation or completion.
+
+### Risks
+New Lua is proven only on the emulation until the live rerun. Per-write latency adds to the 180 s (not measured on this path). The two reply-limit concerns from G2 remain open; random challenges may produce larger models than the one run so far. The one unidentified integration failure is still open. Upstash request and storage limits are unverified. The execute and compare bundles cannot be shown to launch Chromium on Vercel while paused.
+
+### Not possible while paused (no pause exception proposed)
+Hosted execute beyond refusal; held duration and platform behaviour near `maxDuration`; hosted active-run polling, cancellation, durable writes, lease expiry, freeze and holdout; Chromium in the execute bundle; hosted compare (needs a frozen model) and its bundle; export with evidence; a gateway call from the new route. The Phase 0 deferral "duration limit on the real execute route" can therefore be met only for configuration. Hosted checks possible after approval: health, cookie attributes, origin and content refusals, create, idempotency, queue cap, ownership isolation, snapshot and events across requests and a redeploy, queued cancel, execute 503 with the run still `QUEUED`, compare 409, cancelled-run export. These write run keys into the production namespace.
+
+### Decisions needed (recommendation first)
+- **D1 `targetUrl`** (required by `run-snapshot`; docs/07 shows host and path only): return `<origin>/challenge/[redacted]`; no contract change.
+- **D2 cost** (`costMicrousd` in snapshot and events; docs/13 "display run cost"; owner wants spend private): public snapshot, events and export always `null` with `unknown`; stored events are written that way; gateway per-call cost kept only in private `calls:<id>` for 24 h. Update docs/13.
+- **D3 export:** no schema exists. Approve `contracts/run-export.schema.json` v1: `exportVersion`, `generatedAt`, redacted snapshot, input domain, effective limits, candidates with scores and agent-stated limitations, rankings, challenges, counterexamples, revisions, frozen record, observations with attempt kind and purpose, verification (summary, seed, distribution, planned, missing, submissions, differences, errors by code, stop reason, low match), manual comparisons, call usage without cost, limitations. Any terminal run; 409 otherwise.
+- **D4 tool and revision events:** no new type. Tools show as `agent_decision` plus linked `experiment_result`; revision records are in the export (during a run a UI sees new candidates after counterexamples). Alternative: add a `revision` event (contract change).
+- **D5 snapshot limits and revisions:** no new fields; documented limits in the API reference, effective limits and revisions in the export.
+- **D6 compare reply:** docs/06 lists `{actualCents,predictedCents,match,observationId}`; the Phase 4 prompt also asks for the exact difference. Add `differenceCents` (predicted - actual). A failed target answers 502 with the domain code and uses one quota unit; no retry (one compare, one submission).
+- **D7 unavailable target:** no new code; an expired link answers `TARGET_UNSUPPORTED` with an "unavailable, may have expired" message. RuleZero never reads the token.
+- **D8 admission errors:** paused or incomplete config 503 `NOT_READY`; `BUSY`, `RATE_LIMIT` 429; any cap 429 `BUDGET_EXCEEDED` with no numbers; storage 503. The run stays `QUEUED`. `mode: api` 400 (fallback not built). 202 body `{status}`. Create stays allowed while paused; execute and compare are refused.
+- **D9 queued runs:** expire after 15 min if never executed (docs/06 "short-lived"; differs from the general 24 h, also for their idempotency key). A second create by an owner with a queued or active run: 429 `BUSY`, after reconciling a dead one.
+- **D10 manual attempts:** docs/13 counts the 5 comparisons "separately"; the Phase 2 note counts manual within the 70 non-holdout. Count them separately: quota of 5 plus the global target cap.
+- **D11 session:** 24 h; `POST /api/session` with a still valid cookie renews the same owner for 24 h (otherwise a late run outlives access to it). Strict alternative: never renew.
+- **D12 Instant Discovery:** see options below; recommended A1.
+- **D13 Custom Blind Challenge:** recommended popup.
+- **D14 temporary code:** remove it all in this phase (list below).
+- **D15 deferrals:** below.
+- **D16 live verification:** the rerun uses `rz:verify:` only and is proposed at checkpoint B.
+
+### Section 18A options
+| Workflow 1 | New | Main risk | Effort |
+|---|---|---|---|
+| **A1 (recommended):** web `POST /api/challenges` calls the exact configured target `POST /api/challenges/random` and returns `{challengeUrl, expiresAt}`; the client then uses the normal create and execute | one route each; two small response shapes; no contract change | web server calls a creation endpoint: fixed URL, no redirects, timeout, size cap, strict reply, `TargetRef` check; browser allowlist unchanged | small |
+| A2: the same, but the web route also creates the run and returns `{runId}` | composite idempotency | a second create path; the link never reaches the browser | medium |
+| B: the browser calls the target with exact-origin CORS | target route, CORS, one origin variable | RuleZero cannot rate limit it; CORS does not stop non-browsers | small |
+
+The random generator uses `crypto.randomInt` on LegacyMart, returns no settings, notes or seed, and resamples until the existing redundancy check is empty and at least two discount rules are active.
+
+| Workflow 2 | New | Main risk | Effort |
+|---|---|---|---|
+| **C popup (recommended):** a LegacyMart hand-off page posts `{type, version, challengeUrl, expiresAt}` to the exact RuleZero origin; the client checks origin, source window and shape; the server rechecks the URL | target page, `RULEZERO_PUBLIC_ORIGIN` | popup blockers (open on a direct click; manual link as fallback); no header change | small to medium |
+| D iframe with the same message | same page, plus `frame-ancestors <RuleZero origin>` for that route only | loosens a header; clickjacking surface | medium |
+| E redirect carrying the link | return route | link in URL and history; redirect handling. **Reject** | small |
+| F proxy through RuleZero | — | settings would reach RuleZero. **Forbidden** | — |
+
+Phase 4 builds only the approved target page, endpoint and a tested message validator; the RuleZero button and listener are Phase 5. Manual link (workflow 3) is the existing create route.
+**LegacyMart public endpoints** (create, random, calculate): no rate limit, no datastore, compute cost only, no paid AI; direct calls bypass RuleZero. Phase 4 fix not needed; **new Phase 6 release blocker** (firewall rule or equivalent, owner approval).
+
+### Temporary code (D14: remove in Phase 4; no remaining required check uses it, since no pause exception or hosted diagnostic is planned)
+Web `app/api/spike/`, `spike-auth.ts`, `browser/spike.ts`, `browser/spike-adapter.ts`, `redis/{admission,scripts,probe,limits-probe}.ts`, `parseSpikeEnv`, `SPIKE_TOKEN` in the env example; `app/api/owner-run/`, `infrastructure/owner-run/`, `parseOwnerRunEnv`, `ownerRunPolicy`; target `app/api/diagnostics/`, `diagnostics.ts`, `TARGET_DIAGNOSTICS`, `/spike`, `api/spike/calculate`, `spike-quote.ts`; `scripts/smoke/{g0,phase2,owner-run}.mjs` and their package scripts; their tracing and `verify:trace` entries; tests and fakes only for these (`ledger`, `limits-probe`, `owner-run`, `spike-*`, `phase2-diagnostics`, live `upstash`, the diagnostic parts of `env`, `health`, `target`, `foundation`, `run-ledger` tests; `owner-run-harness`). Before deleting `spike-sessions`, confirm the adapter tests keep its serverless-flag and fresh-browser coverage, or port it. **Kept:** all Gitleaks rules, the ledger's one-time admission support (scripts and checks), claim keys. Test counts will drop; each removed test will be listed.
+
+### Proposed deferrals (owner decides)
+Selected-repeat nondeterminism detection (G3 does not need it; **open before judging**); API fallback; per-IP limits, firewall and LegacyMart rate limits (release blockers); `revision` event and snapshot limit fields; hosted active-run, duration and compare evidence (blocked while paused; release blocker); branch coverage (needs a download). If time runs short, in this order: the custom popup (manual link remains), then the rest of 18A. Not deferred: priorities 1-4.
+
+**Next:** the owner answers D1-D16; then implement offline and stop at checkpoint B. Nothing is committed.
 
 ## Phase 3 push (live-test step 3; owner-approved, 2026-11-28)
 Checked by the automated session unless stated. This supersedes the earlier "not pushed" and "not deployed" notes.
@@ -687,6 +978,8 @@ Basis (docs/09): gateway alias, cost-header and capability smoke (owner-run, loc
 - Key expiry and remaining balance: not confirmed by the owner. docs/13 gives approximately 29 December 2026; confirm with the organizers before paid development.
 
 ## Release blockers (must all hold; none is satisfied)
+**Phase 4 update:** blocker 1's code is removed from the working tree (not committed or deployed, so it still ships until a push). Owner-reported: the temporary variables are removed and target diagnostics are disabled. Blocker 2: implemented and tested offline only; it holds until the real-Redis run and review. **Added:** (3) no rate limit protects LegacyMart's public `create`, `random` and `calculate` endpoints from direct calls; (4) RuleZero's limits cannot stop a flood from draining the Redis command quota (each refusal costs commands) and there is no per-IP limit: a Vercel firewall rule or equivalent needs owner approval; (5) no hosted evidence exists for an executing run: held duration, progress, cancellation, reconciliation, freeze, holdout or compare, all impossible while paused without a pause exception that is not planned.
+
 1. **Remove the diagnostic routes** `apps/web/app/api/spike/`, their gate (`parseSpikeEnv`, `spike-auth.ts`, `SPIKE_TOKEN`) and the tests that depend on them. Delete `SPIKE_TOKEN` from Vercel. Until then they stay disabled by default. **Phase 2 additions, same blocker:** web `app/api/spike/adapter/` and `src/server/infrastructure/browser/spike-adapter.ts` (with their output-tracing and `verify:trace` entries); target `app/api/diagnostics/` and `src/server/diagnostics.ts`; the `TARGET_DIAGNOSTICS` variable on the Vercel target project and in `.env.target.example`; `scripts/smoke/phase2.mjs`, `verify:phase2`, `e2e/phase2-diagnostics.spec.ts`, the setting in `playwright.config.ts`, and their tests. **Phase 3 additions, same blocker:** the owner pause exception (`parseOwnerRunEnv`, `ownerRunPolicy`, `OWNER_RUN_ID`, `OWNER_RUN_TOKEN` and their tests) and the temporary paid entry point built on it: `app/api/owner-run/`, `src/server/infrastructure/owner-run/`, its entries in `next.config.ts` and `verify:trace`, `scripts/smoke/owner-run.mjs`, `owner:run`, `tests/fakes/owner-run-harness.ts`, `tests/integration/owner-run.test.ts` and its test in `e2e/foundation.spec.ts`. The target `/spike` page and `/api/spike/calculate` were kept in Phase 1 (existing tests, `verify:g0` and the Phase 2 hosted browser checks need them); remove them with the rest.
 2. **No public paid execution** (`RUNS_PAUSED=true`) until atomic cost reservation (with verified rates or approved call caps), settlement, lease fencing and reconciliation are implemented and tested, including against real Redis.
 
@@ -713,7 +1006,9 @@ Node 26.13.1 (`engines` 26.x; Vercel docs list 26.x as available and default, ch
 5. Gateway: exact aliases via `/models`, approved tiny smoke, usage/`max_tokens` behaviour, verified rates or approved call caps, remaining balance and key expiry.
 
 ## Next action
-Phase 3 is complete (see "G2: PASSED" and "Phase 3 step 8"). The owner records spending privately. Committing and pushing the close-out records each need approval. **No further paid run is planned or approved.** Do not start Phase 4 until the owner asks. For Phase 4: full transactional persistence, settlement, fencing, reconciliation and the run route's duration limit. Before public paid use: reconcile gateway costs with organizer billing, and address the reply-limit reliability concerns recorded under "G2: PASSED". Before public release: independently test all security and budget gates. Before release: remove all diagnostic routes, the temporary entry point, their secrets and obsolete spike code. `RUNS_PAUSED` stays true.
+**Phase 4:** the real-Redis verification passed on its second run. Step 2 of "Phase 4 checkpoint C" is done: committed locally. Next is step 3, the push (which also deploys), on the owner's approval after its pre-push checks. Push and hosted checks each need their own approval. Do not start Phase 5. `RUNS_PAUSED` stays true.
+
+**Earlier note (history):** Phase 3 is complete (see "G2: PASSED" and "Phase 3 step 8"). The owner records spending privately. Committing and pushing the close-out records each need approval. **No further paid run is planned or approved.** Do not start Phase 4 until the owner asks. For Phase 4: full transactional persistence, settlement, fencing, reconciliation and the run route's duration limit. Before public paid use: reconcile gateway costs with organizer billing, and address the reply-limit reliability concerns recorded under "G2: PASSED". Before public release: independently test all security and budget gates. Before release: remove all diagnostic routes, the temporary entry point, their secrets and obsolete spike code. `RUNS_PAUSED` stays true.
 
 ## Superseded: next action after Phase 2 (history)
 Phase 2 is complete. Committing these records and pushing them each need owner approval (a push redeploys both apps). Do not start Phase 3 until the owner asks.
