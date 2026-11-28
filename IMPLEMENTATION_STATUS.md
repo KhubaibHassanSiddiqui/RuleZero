@@ -6,7 +6,7 @@ Do not mark items done from planned work. No credentials, plaintext judge challe
 | 0 | **Complete; G0 PASSED 2026-11-27** (with accepted deferrals) | hosted evidence on `0c54457` | Local gate, CI, `verify:g0` 15/15 and removal 2/2 | See "G0: PASSED" |
 | 1 | **Complete; G1 PASSED 2026-11-27** | `88546e9`, pushed | Local gate, CI, owner private-window check | None for Phase 1 |
 | 2 | **Complete 2026-11-28** (limitations recorded; no named gate) | `eeefb94`, pushed | Local gate, CI, hosted checks 28/28, removal 6/6 | None for Phase 2; diagnostic code removal blocks release |
-| 3 | **G2 PASSED 2026-11-28** (live run 3, after two failed runs); one close-out step open | `86912ea`, pushed; G2 records committed locally, **not pushed** | "G2: PASSED" | Disable the temporary entry point (step 8) |
+| 3 | **Complete; G2 PASSED 2026-11-28** (live run 3, after two failed runs; entry-point close-out owner-reported; reliability concerns recorded) | `86912ea` (code); G2 records `db163fb` pushed (owner-approved, 2026-11-28): `ci` run 46129986090 and `secret-scan` run 46129986144 succeeded, both apps deployed; at 14:37 local web 200 paused, target 200, `/api/owner-run` and diagnostic routes 404 without a token (this note and the close-out are committed locally, **not pushed**) | "G2: PASSED" | None for Phase 3; temporary code removal blocks release |
 | 4 | Not started | — | — | — |
 | 5 | Not started | — | — | — |
 | 6 | Not started | — | — | — |
@@ -172,6 +172,10 @@ G2 (docs/09, TASKS): a real agent-selected batch, a valid model, real adversaria
 **Completion gate on `86912ea`** (only this file changed in the tree): frozen install, lint, typecheck, build and `verify:trace` (three routes) pass; unit 499/499; integration 189/189; browser 110/110; Playwright 14/14; `audit --prod` no known vulnerabilities; secret protection 16/16, 216 publishable files and history clean; whitespace clean. The earlier one-time integration failure did not recur and remains unexplained.
 
 **Still open for Phase 3:** step 8. The owner has kept the `OWNER_RUN_*` values; the used run ID cannot start another paid run, but the token holder can still call `preflight` and `cancel`. The entry point must be disabled and `closed` passed. **Not done, by design:** durable evidence (it exists only in the owner's local file), manual comparison and export, the route duration limit as a Phase 4 item, cost reconciliation, independent security and budget testing, and removal of all temporary code before release. `RUNS_PAUSED` stays true.
+
+## Phase 3 step 8: close-out (owner-reported, 2026-11-28)
+- After the G2 records push the owner was asked to run `owner:run closed` with the current token and to delete both `OWNER_RUN_*` variables, and replied **"rest is done"**. Recorded as the owner's report that both are done. **No `closed` output was supplied** for this final check, and the automated session read no variable.
+- This supersedes the notes saying the entry point is still enabled or step 8 is open. The temporary code itself remains deployed (closed without the variables) and is still on the release removal list.
 
 ## Phase 2 records push (supplied by the owner from the previous session)
 Not re-checked in the Phase 3 session, apart from local `main` being at `1b79cf0` with a clean tree at its start.
@@ -709,7 +713,7 @@ Node 26.13.1 (`engines` 26.x; Vercel docs list 26.x as available and default, ch
 5. Gateway: exact aliases via `/models`, approved tiny smoke, usage/`max_tokens` behaviour, verified rates or approved call caps, remaining balance and key expiry.
 
 ## Next action
-G2 passed (see "G2: PASSED"). To close Phase 3: the owner deletes both `OWNER_RUN_*` variables, redeploys and runs `pnpm.cmd owner:run closed` with the current token, and records run 3's spending privately. Then, each with its own approval, commit and push these records. **No further paid run is planned or approved.** Do not start Phase 4 until the owner asks. For Phase 4: full transactional persistence, settlement, fencing, reconciliation and the run route's duration limit. Before public paid use: reconcile gateway costs with organizer billing, and address the reply-limit reliability concerns recorded under "G2: PASSED". Before public release: independently test all security and budget gates. Before release: remove all diagnostic routes, the temporary entry point, their secrets and obsolete spike code. `RUNS_PAUSED` stays true.
+Phase 3 is complete (see "G2: PASSED" and "Phase 3 step 8"). The owner records spending privately. Committing and pushing the close-out records each need approval. **No further paid run is planned or approved.** Do not start Phase 4 until the owner asks. For Phase 4: full transactional persistence, settlement, fencing, reconciliation and the run route's duration limit. Before public paid use: reconcile gateway costs with organizer billing, and address the reply-limit reliability concerns recorded under "G2: PASSED". Before public release: independently test all security and budget gates. Before release: remove all diagnostic routes, the temporary entry point, their secrets and obsolete spike code. `RUNS_PAUSED` stays true.
 
 ## Superseded: next action after Phase 2 (history)
 Phase 2 is complete. Committing these records and pushing them each need owner approval (a push redeploys both apps). Do not start Phase 3 until the owner asks.
