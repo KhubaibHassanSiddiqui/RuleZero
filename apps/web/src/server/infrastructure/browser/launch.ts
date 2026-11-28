@@ -1,5 +1,5 @@
 import 'server-only';
-import { chromium, type Browser } from 'playwright-core';
+import type { Browser } from 'playwright-core';
 
 // Only what a browser process needs to start. Never spread process.env: it holds secrets.
 const BROWSER_ENV_NAMES = [
@@ -27,6 +27,9 @@ export function browserProcessEnv(source: Readonly<Record<string, string | undef
 export const isServerless = (): boolean => Boolean(process.env['VERCEL']);
 
 export async function launchBrowser(): Promise<Browser> {
+  // Loaded only here: every API route imports this module, and only the routes that launch a browser
+  // have playwright-core's run-time files (next.config.ts).
+  const { chromium } = await import('playwright-core');
   if (!isServerless()) {
     // Local development uses the browser installed by `playwright install chromium`.
     return chromium.launch({ headless: true, timeout: 15_000, env: browserProcessEnv(process.env) });

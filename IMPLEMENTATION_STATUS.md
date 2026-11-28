@@ -7,7 +7,7 @@ Do not mark items done from planned work. No credentials, plaintext judge challe
 | 1 | **Complete; G1 PASSED 2026-11-27** | `88546e9`, pushed | Local gate, CI, owner private-window check | None for Phase 1 |
 | 2 | **Complete 2026-11-28** (limitations recorded; no named gate) | `eeefb94`, pushed | Local gate, CI, hosted checks 28/28, removal 6/6 | None for Phase 2; diagnostic code removal blocks release |
 | 3 | **Complete; G2 PASSED 2026-11-28** (live run 3, after two failed runs; entry-point close-out owner-reported; reliability concerns recorded) | `86912ea` (code); G2 records `db163fb` pushed (owner-approved, 2026-11-28): `ci` run 46129986090 and `secret-scan` run 46129986144 succeeded, both apps deployed; at 14:37 local web 200 paused, target 200, `/api/owner-run` and diagnostic routes 404 without a token the close-out was later pushed as `3f1d2d2`, see "Phase 3 close-out push" | "G2: PASSED" | None for Phase 3; temporary code removal blocks release |
-| 4 | **In progress. G3 NOT passed.** Built and tested offline; real-Redis verification passed on the second run (owner-run); checkpoint C step 2: admission defect fixed, review finished, committed locally, not pushed | local commit (not pushed) | See "Phase 4 checkpoint C" | Nothing hosted; an executing run cannot be shown while paused |
+| 4 | **In progress. G3 NOT passed.** Built and tested offline; real-Redis verification passed on the second run (owner-run); checkpoint C step 2: admission defect fixed, review finished, pushed and deployed; hosted checks FAILED at H3; packaging fix verified locally, committed, not pushed | `0d19687`, pushed (fix committed locally, not pushed) | See "Phase 4 checkpoint C" | Nothing hosted; an executing run cannot be shown while paused |
 | 5 | Not started | — | — | — |
 | 6 | Not started | — | — | — |
 | 7 | Not started | — | — | — |
@@ -22,6 +22,33 @@ Results supplied by the owner at the start of the Phase 4 session; not re-checke
 
 ## Phase 4 checkpoint C (2026-11-28): hosted verification plan. Approved; step 1 done
 The owner approved the plan and step 1 ("Approve, start step 1"). That approval covered only step 1 (local work). Commit, push (which deploys), and the hosted requests each need their own approval. `RUNS_PAUSED` stays `true` throughout; no pause exception, no paid or gateway request. If any step fails or differs from the expectation, stop: no retry, reset or deletion. **Nothing hosted has been run.**
+
+### Step 5: hosted checks FAILED at H3 (owner-approved, "Run hosted checks"; supersedes "not run" below)
+Run once by the automated session, 2026-11-28T19:02:27Z-19:02:33Z, against both production addresses; script identical to `0d19687`. No rerun and no further production request since.
+- PASS H1 (web `200` paused, target `200`) and H2 (4 removed web routes and 5 removed target routes `404`).
+- **FAIL H3: `POST /api/session` answered `500`.** H4-H12 did not run. No model or target calculation; no execute or compare was sent. By the code and the reproduction the route fails while loading, so no Redis write is expected (not read back).
+- **Reproduced offline:** a temporary scratchpad copy of `verify-serverless-trace.mjs`, rebuilt from each route's traced files only, fails for `api/session`, `challenges`, `runs`, `runs/[id]`, `events`, `cancel` and `export` with `Cannot find module ... playwright-core/browsers.json`.
+- **Cause (from code and reproduction; production logs not read, so the hosted error text is unconfirmed):** these routes import `http/production.ts`, which imports the browser adapter, and `browser/launch.ts` imports `playwright-core` when the module loads. `next.config.ts` adds its run-time files only to execute and compare. Same failure kind as in Phase 0.
+- **Why it was missed:** `verify:trace` covered only the two browser routes; local, CI and browser tests run with the full `node_modules`.
+- **Effect now:** in the deployment, the run API apart from execute and compare is presumably unusable. Health works and runs stay paused.
+- **Proposed (needs approval):** load `playwright-core` only inside the launch function, so routes that start no browser never load it; extend `verify:trace` to load every API route's built module from its traced files, shown to fail before the fix. Then the full gate; commit, push and another hosted run each need approval.
+
+### Packaging fix (2026-11-29, local only; owner-approved, "Yes, fix locally"). Supersedes "Proposed" above
+**Committed locally with owner approval ("Yes, commit"): the commit that adds this line. Not pushed or deployed; the deployed apps still have the defect.** Earlier push, deployment and hosted-check notes in this commit were first written here after `0d19687`.
+- `browser/launch.ts` now imports `playwright-core` inside `launchBrowser`; no other value import of it exists in the web source. No `next.config.ts`, Lua or API change.
+- `verify:trace` now covers **every built API route** (discovered, 10 today): from each route's traced files only, it loads the entry and then the route's own code through Next's `routeModule.ensureUserland()`, with no inherited environment; it fails if that method is missing. Execute and compare keep the browser package and archive checks, now requiring the named `chromium` export that `launch.ts` reads.
+- A first version that only required the entry file **passed the broken build** (Next loads route code lazily), so it was not accepted. The final check, run on the unfixed build, failed exactly the 7 affected routes, each naming `browsers.json`; health, execute and compare passed. On the fixed build: 10/10.
+- A temporary scratchpad script took the lazy import out of the built execute route and launched **local** Chromium through it. This does not exercise `@sparticuz/chromium` on Vercel.
+- Gate: frozen install (offline), `lint`, `typecheck`, `build`, `verify:trace` 10/10; unit 457/457; integration 226/226; browser 107/107; Playwright 13/13; `audit --prod` no known vulnerabilities; `secrets:test` 16/16; `secrets:tree` clean, 229 files; `secrets:history` clean; `git diff --check` clean.
+- **Limits:** loading a route's code from traced files does not show that it answers on Vercel. Only a new hosted run can.
+
+### Steps 3 and 4: pushed and deployed (2026-11-28). Supersedes "not pushed or deployed" below
+- Owner approved ("Approve push"), then confirmed ("All three match"): web Production `RUNS_PAUSED=true`; production `budget` and `fence` baseline equal to the expected values above; LegacyMart `RULEZERO_PUBLIC_ORIGIN` unset. Owner-reported; no setting or value was read by the automated session.
+- Before the push, checked by the session: the only push URL is the personal repository; remote `main` was `3f1d2d2`; hooks active; web health `200` paused and target health `200`, both again straight before the push (web).
+- Pushed `0d19687` (`3f1d2d2..0d19687`) with hooks; the pre-push history scan was clean.
+- GitHub (public API): `ci` run 46177221344 and `secret-scan` run 46177221275 **succeeded**. Commit statuses: both Vercel deployments "Deployment has completed". Afterwards web health `200` `{"status":"ok","paused":true}`, target health `200`.
+- **Not checked:** Vercel build logs and which deployment the production addresses serve. The Vercel connector refused the team scope (403) and no further access was granted. Health looks the same before and after, so it does not show the new version; the hosted checks would.
+- **Hosted checks (step 5): not run, awaiting owner approval.** G3 is not passed.
 
 ### Step 2: STOPPED during review, nothing staged or committed
 Owner approved review and commit ("Approve review, commit"). The review found a defect, so nothing was staged.
@@ -1006,7 +1033,7 @@ Node 26.13.1 (`engines` 26.x; Vercel docs list 26.x as available and default, ch
 5. Gateway: exact aliases via `/models`, approved tiny smoke, usage/`max_tokens` behaviour, verified rates or approved call caps, remaining balance and key expiry.
 
 ## Next action
-**Phase 4:** the real-Redis verification passed on its second run. Step 2 of "Phase 4 checkpoint C" is done: committed locally. Next is step 3, the push (which also deploys), on the owner's approval after its pre-push checks. Push and hosted checks each need their own approval. Do not start Phase 5. `RUNS_PAUSED` stays true.
+**Phase 4:** the real-Redis verification passed on its second run. Steps 1-4 of "Phase 4 checkpoint C" are done (see "Steps 3 and 4"); this note and the related status edits are not committed. Step 5 failed at H3 (see "Step 5"); the fix and its check are done and verified locally (see "Packaging fix"). It is committed locally. Next, each on the owner's approval: push, which deploys; then a new hosted run of all checks. Push and hosted checks each need their own approval. Do not start Phase 5. `RUNS_PAUSED` stays true.
 
 **Earlier note (history):** Phase 3 is complete (see "G2: PASSED" and "Phase 3 step 8"). The owner records spending privately. Committing and pushing the close-out records each need approval. **No further paid run is planned or approved.** Do not start Phase 4 until the owner asks. For Phase 4: full transactional persistence, settlement, fencing, reconciliation and the run route's duration limit. Before public paid use: reconcile gateway costs with organizer billing, and address the reply-limit reliability concerns recorded under "G2: PASSED". Before public release: independently test all security and budget gates. Before release: remove all diagnostic routes, the temporary entry point, their secrets and obsolete spike code. `RUNS_PAUSED` stays true.
 
