@@ -5,6 +5,8 @@ import { registerHooks } from 'node:module';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { defineConfig, devices } from '@playwright/test';
+// The local app serves and calls over real local sockets inside the test process.
+import './test-support/local-network';
 
 // The handlers are imported into the test process, where `server-only` must resolve to the same empty
 // module the unit tests use. The hook acts only in the processes that load this file: unlike a
