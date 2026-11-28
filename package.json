@@ -13,6 +13,7 @@
     "verify:trace": "node scripts/verify-serverless-trace.mjs",
     "verify:g0": "node scripts/smoke/g0.mjs",
     "verify:phase2": "node scripts/smoke/phase2.mjs",
+    "owner:run": "node scripts/smoke/owner-run.mjs",
     "lint": "eslint . --max-warnings 0",
     "typecheck": "pnpm --filter \"./apps/*\" typecheck && tsc --noEmit -p tsconfig.json",
     "test": "pnpm test:unit && pnpm test:integration",
@@ -25,7 +26,6 @@
     "secrets:staged": "node scripts/security/scan.mjs staged",
     "secrets:history": "node scripts/security/scan.mjs history",
     "smoke:models": "node --env-file=apps/web/.env.local scripts/smoke/models.mjs",
-    "smoke:gateway": "node --env-file=apps/web/.env.local scripts/smoke/gateway.mjs",
     "smoke:gateway-info": "node --env-file=apps/web/.env.local scripts/smoke/gateway-info.mjs"
   },
   "devDependencies": {

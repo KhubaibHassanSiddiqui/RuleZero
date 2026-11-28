@@ -28,6 +28,7 @@ const config: NextConfig = {
   outputFileTracingIncludes: {
     '/api/spike/browser': browserRuntimeFiles,
     '/api/spike/adapter': browserRuntimeFiles,
+    '/api/owner-run': browserRuntimeFiles,
   },
   headers: () => Promise.resolve([{ source: '/:path*', headers: securityHeaders }]),
 };

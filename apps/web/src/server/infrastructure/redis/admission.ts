@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { ScriptRunner } from '../../ports/script-runner';
+import { CONTEST_PREFIX_ROOT } from './run-ledger';
 import { ADMIT_SCRIPT, RELEASE_SCRIPT, RESERVE_SCRIPT } from './scripts';
 
 export type BudgetPhase = 'development' | 'judging';
@@ -51,7 +52,14 @@ export interface ReserveRequest {
   readonly limits: LedgerLimits;
 }
 
+/**
+ * The Phase 0 prototype, kept only for the temporary diagnostic probes; paid calls use
+ * `run-ledger.ts`. It is removed with the diagnostic routes.
+ */
 export function createLedger(runner: ScriptRunner, keyPrefix: string) {
+  if (keyPrefix.startsWith(CONTEST_PREFIX_ROOT)) {
+    throw new RangeError('the prototype ledger may not use contest keys');
+  }
   const keys = {
     active: `${keyPrefix}active`,
     budget: `${keyPrefix}budget`,

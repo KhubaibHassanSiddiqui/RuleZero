@@ -1,7 +1,7 @@
 import 'server-only';
 import { Redis } from '@upstash/redis';
 import type { StorageEnv } from '../../config/env';
-import type { ScriptRunner } from '../../ports/script-runner';
+import type { ScriptRunner, StorageReader } from '../../ports/script-runner';
 
 export function createUpstash(env: StorageEnv) {
   const redis = new Redis({
@@ -16,8 +16,14 @@ export function createUpstash(env: StorageEnv) {
   const runner: ScriptRunner = {
     run: (script, keys, args) => redis.eval(script, [...keys], [...args]),
   };
+  const reader: StorageReader = {
+    get: (key) => redis.get(key),
+    hget: (key, field) => redis.hget(key, field),
+    exists: async (key) => (await redis.exists(key)) > 0,
+  };
   return {
     runner,
+    reader,
     async ping(): Promise<boolean> {
       try {
         return (await redis.ping()) === 'PONG';

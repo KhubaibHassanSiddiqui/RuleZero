@@ -25,8 +25,11 @@ Read CLAUDE.md and PROMPT.md. Only check tasks with actual evidence. G0–G5 in 
 
 ## Phase 3 — agents (4h)
 - [ ] P3.1 Server-only LiteLLM adapter, model routing Haiku/Sonnet, max_tokens, structured decisions, sanitized usage, no auto retry; fake adapter tests and Redis pre-dispatch reservation already active for real calls.
+  - Progress (uncommitted): adapter, structured decisions, usage records and paid-ledger reservation pass offline; the ledger Lua passed one owner-run real-Redis check (IMPLEMENTATION_STATUS.md, Phase 3 sections). Not exercised against the real gateway; box left open pending review and the live run.
 - [ ] P3.2 Discovery -> Experiment -> Hypothesis -> Adversarial -> revision with actual observations, bounded loops/deadline, cancellation; independent freeze and holdout core.
+  - Progress (local only, uncommitted, scripted model replies): built and passing offline, including falsify-and-revise on a real test-only UI (IMPLEMENTATION_STATUS.md "Phase 3 checkpoint B"). Awaiting owner review.
 - [ ] P3.3 One approved real run, log real counterexample/revision if found, actual metrics; G2. No more paid debugging until offline failure reproduced.
+  - Progress: the temporary owner entry point and client are built and pass offline, uncommitted and undeployed. No real run has been made.
 
 ## Phase 4 — durable backend (3h)
 - [ ] P4.1 Complete Redis repository/lease scripts, owner sessions, idempotency, global/phase accounting, stale recovery and cancellation race tests. No memory-based production quota.
@@ -40,6 +43,7 @@ Read CLAUDE.md and PROMPT.md. Only check tasks with actual evidence. G0–G5 in 
 
 ## Phase 6 — release hardening (3h)
 - [ ] P6.0 **Blocking:** remove the Phase 0 diagnostic routes, their token gate and dependent tests; delete `SPIKE_TOKEN` from Vercel. No release while `apps/web/app/api/spike/` exists.
+  - Includes the temporary Phase 3 owner pause exception, its `OWNER_RUN_*` variables and any paid entry point.
   - Includes the Phase 2 diagnostics: the adapter route, `apps/target/app/api/diagnostics/`, `TARGET_DIAGNOSTICS` and the verifier (full list in IMPLEMENTATION_STATUS.md "Release blockers").
 - [ ] P6.0b **Blocking:** public paid execution stays disabled until atomic cost reservation, settlement, fencing and reconciliation are implemented and tested (P3.1, P4.1).
 - [ ] P6.1 Negative security, lease/budget/rate limits, no secrets/hidden config, CI and both builds. Fix critical/high defects; G4.

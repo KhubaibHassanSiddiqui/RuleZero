@@ -179,6 +179,29 @@ export function paidRunBlockers(env: WebEnv): string[] {
   return blockers;
 }
 
+/** Proof that the owner enabled one run. Only `parseOwnerRunEnv` makes one. */
+export interface OwnerRunApproval {
+  /** The one ledger run ID this approval may admit, once. */
+  readonly runId: string;
+  /** What a caller of the temporary entry point must present. Never log it. */
+  readonly token: string;
+}
+
+const OWNER_RUN_ID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
+
+/**
+ * Temporary, for the one owner-approved run while runs stay paused; removed before release.
+ * Disabled (undefined) unless both values are well formed, and always on a preview deployment.
+ */
+export function parseOwnerRunEnv(source: EnvSource): OwnerRunApproval | undefined {
+  const runId = source['OWNER_RUN_ID'] ?? '';
+  const token = source['OWNER_RUN_TOKEN'] ?? '';
+  const environment = blankToUndefined(source['VERCEL_ENV']);
+  if (environment !== undefined && environment !== 'production') return undefined;
+  if (!OWNER_RUN_ID.test(runId) || !/^[A-Za-z0-9_-]{32,256}$/.test(token)) return undefined;
+  return Object.freeze({ runId, token });
+}
+
 export interface SpikeEnv {
   token: string;
   targetOrigin: string;

@@ -46,6 +46,7 @@ const samples = [
   ['Vercel prefixed token', 'rulezero-vercel-token', join_('vc', 'p_', random(48))],
   ['Vercel legacy token', 'rulezero-vercel-legacy-token', join_('VERCEL_', 'TOKEN=', random(24))],
   ['Signing secret', 'rulezero-secret-assignment', join_('SESSION_SIGNING_', 'SECRET=', randomBytes(32).toString('base64'))],
+  ['Owner run token', 'rulezero-secret-assignment', join_('OWNER_RUN_', 'TOKEN=', random(40))],
   ['gitleaks:allow comment is ignored', 'rulezero-litellm-key', join_('s', 'k-', random(24), ' # gitleaks', ':allow')],
 ];
 

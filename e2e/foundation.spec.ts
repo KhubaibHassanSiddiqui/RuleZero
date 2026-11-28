@@ -24,6 +24,18 @@ test('diagnostic routes are invisible without the token', async ({ request }) =>
   }
 });
 
+// The built route loads and is closed by default: no owner values are set for these servers.
+test('the temporary owner-run route is invisible by default', async ({ request }) => {
+  for (const action of ['preflight', 'run', 'cancel']) {
+    const response = await request.post(`${WEB}/api/owner-run`, {
+      headers: { authorization: `Bearer ${'x'.repeat(43)}` },
+      data: { action },
+    });
+    expect(response.status()).toBe(404);
+    expect(await response.text()).toBe('');
+  }
+});
+
 test('target form exposes completion even when the price repeats', async ({ page }) => {
   await page.goto(`${TARGET}/spike`);
   const output = page.getByRole('status', { name: 'Final price' });

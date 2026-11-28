@@ -14,7 +14,6 @@ Steps only the owner may perform. Never paste a secret into Claude Code, a comma
 | `pnpm secrets:test` / `secrets:tree` / `secrets:history` | secret protection | none |
 | `pnpm test:redis:live` | admission probe on real Upstash, TTL keys under `rz:spike:` | your Redis quota |
 | `pnpm smoke:models` | `GET /models` | gateway, no completion |
-| `pnpm smoke:gateway haiku --confirm-paid` | one 16 output token completion | **paid** |
 
 If Windows PowerShell reports that running scripts is disabled, use `pnpm.cmd` instead of `pnpm`. Do not change the execution policy for this.
 
@@ -129,24 +128,9 @@ If Chromium fails, make one bounded fix attempt (`docs/14`), then decide on the 
 pnpm smoke:models
 ```
 
-If an alias is `MISSING`, stop and report the exact spelling shown. Do not substitute another model. If both are present, one paid Haiku call:
+If an alias is `MISSING`, stop and report the exact spelling shown. Do not substitute another model.
 
-```powershell
-pnpm smoke:gateway haiku --confirm-paid
-```
-
-Only if needed, one Sonnet call:
-
-```powershell
-pnpm smoke:gateway sonnet --confirm-paid
-```
-
-Record privately (not in Git): usage, any cost header, whether `max_tokens` was respected, remaining balance. Count these as imported development spend. Then choose:
-
-- **verified-price**: fill the four per-million rates and the three call caps.
-- **conservative-call-cap**: approve caps explicitly and set `BUDGET_ENFORCEMENT_MODE`.
-
-Note: the Phase 0 ledger reserves whatever cost it is given. The rate-based cost estimator is Phase 3 work, so no paid application run is possible or permitted yet.
+The paid smoke script used here in Phase 0 (one Haiku and one Sonnet call, recorded as imported development spend) **was removed in Phase 3**: it dispatched outside the ledger. Every paid call now goes through the ledger (see IMPLEMENTATION_STATUS.md).
 
 ## 6. Complete G0 (one hosted pass, no model calls)
 

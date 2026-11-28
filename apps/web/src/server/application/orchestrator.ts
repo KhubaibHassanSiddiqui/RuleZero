@@ -1,0 +1,596 @@
+// The deterministic run (docs/04): agents choose, this code validates, runs the tools, enforces
+// the limits, ranks, freezes and verifies. It knows no target: it is given browser sessions and
+// works only with snapshots, IDs, domain inputs and recorded evidence. It has no HTTP or UI.
+import { randomUUID } from 'node:crypto';
+import { buildDiscoveryContext, buildEvidenceContext, createEvidenceAliases, type EvidenceContext } from '../agents/context';
+import type { AgentRole } from '../config/models';
+import { abortCode } from '../domain/experiment/failures';
+import { isSuccessful, type ObservationPhase, type SuccessfulObservation } from '../domain/experiment/observation';
+import type { UiSnapshot, WorkflowMapping } from '../domain/experiment/ui';
+import { predictCents } from '../domain/pricing/evaluate';
+import type { ExperimentInput } from '../domain/pricing/experiment-input';
+import type { ValidRuleModel } from '../domain/pricing/rule-model';
+import type { CandidateProposal, RankedCandidate, Ranking } from '../domain/pricing/scoring';
+import type { RunEvent, TerminalStatus } from '../domain/run/events';
+import type { BrowserPort } from '../ports/browser';
+import { createAgentSession, type DispatchRecord } from './agent-session';
+import type { AgentModel } from './budgeted-model';
+import { ExperimentRun } from './experiment-run';
+import { MAX_BATCH_INPUTS, type BatchReport } from './experiment-runner';
+import { createExperimentTools, type ExperimentTools } from './experiment-tools';
+import type { EventRecorder } from './run-events';
+import { verifyFrozenModel, type FrozenModel, type VerificationReport } from './verifier';
+
+export interface RunLimits {
+  readonly maxModelCalls: number;
+  readonly maxTokens: number;
+  readonly maxRounds: number;
+  readonly maxBatch: number;
+  readonly durationMs: number;
+  /** Time kept back from inference so that verification can still run. */
+  readonly verificationReserveMs: number;
+}
+
+const TARGET_REFUSALS: ReadonlySet<string> = new Set(['TARGET_BLOCKED', 'TARGET_RATE_LIMITED']);
+
+export const DEFAULT_RUN_LIMITS: RunLimits = {
+  maxModelCalls: 12,
+  maxTokens: 40_000,
+  maxRounds: 3,
+  maxBatch: MAX_BATCH_INPUTS,
+  durationMs: 180_000,
+  verificationReserveMs: 45_000,
+};
+
+/** Limits may be lowered, never raised. */
+function runLimits(requested: Partial<RunLimits> = {}): RunLimits {
+  const limits = { ...DEFAULT_RUN_LIMITS, ...requested };
+  for (const key of Object.keys(DEFAULT_RUN_LIMITS) as (keyof RunLimits)[]) {
+    if (key !== 'verificationReserveMs') limits[key] = Math.min(limits[key], DEFAULT_RUN_LIMITS[key]);
+    if (!Number.isInteger(limits[key]) || limits[key] < 0) throw new RangeError(`invalid run limit ${key}`);
+  }
+  if (limits.verificationReserveMs >= limits.durationMs) throw new RangeError('no time left for inference');
+  return limits;
+}
+
+export interface OrchestratorDependencies {
+  readonly runId: string;
+  readonly model: AgentModel;
+  /** A new isolated session for one phase. The orchestrator closes every session it asks for. */
+  readonly createBrowser: (phase: ObservationPhase) => BrowserPort;
+  /** Cancellation by the caller. */
+  readonly signal: AbortSignal;
+  readonly events: EventRecorder;
+  /** Server randomness, read only after the model is frozen. */
+  readonly holdoutSeed: () => string;
+  readonly limits?: Partial<RunLimits>;
+  readonly now?: () => number;
+  readonly timeoutSignal?: (ms: number) => AbortSignal;
+  readonly newId?: () => string;
+}
+
+export interface CandidateRecord {
+  readonly candidateId: string;
+  readonly modelHash: string;
+  readonly model: ValidRuleModel;
+  /** The inference round that first proposed it. */
+  readonly round: number;
+  /** What the agent said the evidence leaves unresolved. Untrusted text. */
+  readonly limitations: readonly string[];
+}
+
+export interface RankingRecord {
+  readonly round: number;
+  readonly after: 'PROPOSAL' | 'CHALLENGE' | 'EXPLORATION';
+  readonly order: readonly { candidateId: string; matches: number; total: number; residualCents: number }[];
+}
+
+export interface Counterexample {
+  readonly round: number;
+  readonly candidateId: string;
+  readonly observationId: string;
+  readonly input: ExperimentInput;
+  readonly predictedCents: number;
+  readonly actualCents: number;
+}
+
+export interface ChallengeRecord {
+  readonly round: number;
+  readonly candidateId: string;
+  readonly freshProbes: number;
+  readonly mismatches: number;
+  /** INCONCLUSIVE: no new input was observed, so nothing was tested. */
+  readonly outcome: 'COUNTEREXAMPLE' | 'NO_COUNTEREXAMPLE' | 'INCONCLUSIVE';
+}
+
+export interface RevisionRecord {
+  readonly round: number;
+  readonly fromCandidateId: string;
+  readonly newCandidateIds: readonly string[];
+  /** Training observations the previous strongest candidate got wrong when the revision was asked for. */
+  readonly openMismatches: number;
+  readonly fitBefore: { matches: number; total: number };
+  /** The strongest candidate after the revision, on the same evidence as `fitBefore`. */
+  readonly fitAfter: { matches: number; total: number };
+}
+
+export interface FrozenRecord extends FrozenModel {
+  readonly candidateId: string;
+  readonly trainingFit: { readonly matches: number; readonly total: number };
+  /** True when this exact model faced at least one new probe. */
+  readonly challenged: boolean;
+  readonly statement: string;
+}
+
+export interface RunReport {
+  readonly runId: string;
+  readonly status: TerminalStatus;
+  readonly errorCode: string | null;
+  /** Why inference ended before its natural end, or null. */
+  readonly inferenceStop: string | null;
+  readonly mapping: WorkflowMapping | null;
+  readonly rounds: number;
+  readonly candidates: readonly CandidateRecord[];
+  readonly rankings: readonly RankingRecord[];
+  readonly challenges: readonly ChallengeRecord[];
+  readonly counterexamples: readonly Counterexample[];
+  readonly revisions: readonly RevisionRecord[];
+  readonly frozen: FrozenRecord | null;
+  readonly verification: VerificationReport | null;
+  readonly attempts: { readonly training: number; readonly adversarialFresh: number; readonly total: number };
+  readonly dispatches: readonly DispatchRecord[];
+  readonly usage: ReturnType<ReturnType<typeof createAgentSession>['usage']>;
+  /** Reported tokens, plus the held bound for any dispatch whose usage is unknown. */
+  readonly tokensCharged: number;
+  readonly elapsedMs: number;
+  readonly events: readonly RunEvent[];
+  readonly droppedEvents: number;
+}
+
+export async function runInference(dependencies: OrchestratorDependencies): Promise<RunReport> {
+  const { runId, createBrowser, signal: cancel, events } = dependencies;
+  const limits = runLimits(dependencies.limits);
+  const now = dependencies.now ?? Date.now;
+  const newId = dependencies.newId ?? randomUUID;
+  const timeoutSignal = dependencies.timeoutSignal ?? ((ms: number) => AbortSignal.timeout(ms));
+  const startedAt = now();
+  const elapsed = () => Math.max(0, now() - startedAt);
+  const inferenceMs = limits.durationMs - limits.verificationReserveMs;
+  const inferenceSignal = AbortSignal.any([cancel, timeoutSignal(inferenceMs)]);
+
+  const run = new ExperimentRun();
+  const session = createAgentSession({
+    model: dependencies.model,
+    events,
+    maxCalls: limits.maxModelCalls,
+    maxTokens: limits.maxTokens,
+  });
+  const alias = createEvidenceAliases();
+  const candidates = new Map<string, CandidateRecord>();
+  const rankings: RankingRecord[] = [];
+  const challenges: ChallengeRecord[] = [];
+  const counterexamples: Counterexample[] = [];
+  const revisions: RevisionRecord[] = [];
+  let ranked: readonly RankedCandidate[] = [];
+  let frozen: FrozenRecord | null = null;
+  let verification: VerificationReport | null = null;
+  let inferenceStop: string | null = null;
+  let rounds = 0;
+  let adversarialFresh = 0;
+  /** What discovery established. Verification requires the same form and mapping. */
+  const seen: { snapshot: UiSnapshot | null; mapping: WorkflowMapping | null } = { snapshot: null, mapping: null };
+  /** Read through functions: both can change while an operation is awaited. */
+  const cancelled = (): boolean => cancel.aborted;
+  const unstable = (): boolean => run.nondeterministic;
+
+  const stage = (status: Extract<RunEvent, { type: 'stage_changed' }>['payload']['status']) => {
+    events.emit('stage_changed', { status, round: rounds });
+  };
+
+  const finish = (status: TerminalStatus, errorCode: string | null): RunReport => {
+    const code = errorCode === null ? null : errorCode.slice(0, 80);
+    stage(status);
+    events.emit('run_ended', { status, errorCode: code });
+    const training = run.evidence.observations('TRAIN').length;
+    return {
+      runId,
+      status,
+      errorCode: code,
+      inferenceStop,
+      mapping: seen.mapping,
+      rounds,
+      candidates: [...candidates.values()],
+      rankings,
+      challenges,
+      counterexamples,
+      revisions,
+      frozen,
+      verification,
+      attempts: { training, adversarialFresh, total: run.budget.used },
+      dispatches: session.dispatches(),
+      usage: session.usage(),
+      tokensCharged: session.tokensCharged,
+      elapsedMs: elapsed(),
+      events: events.events(),
+      droppedEvents: events.dropped,
+    };
+  };
+
+  /** Why no further inference step may start, or null. */
+  const interrupted = (): string | null => {
+    if (cancel.aborted) return abortCode(cancel);
+    if (run.nondeterministic) return 'TARGET_NONDETERMINISTIC';
+    if (inferenceSignal.aborted || elapsed() >= inferenceMs) return 'INFERENCE_TIME_EXHAUSTED';
+    return null;
+  };
+
+  const successes = (): SuccessfulObservation[] => run.evidence.observations('TRAIN').filter(isSuccessful);
+
+  const evidenceContext = (role: EvidenceContext['role'], objective: string) => (repair?: string) =>
+    buildEvidenceContext({
+      role,
+      objective,
+      budget: {
+        callsLeft: session.callsLeft,
+        targetAttemptsLeft: run.budget.remaining('TRAIN'),
+        batchMax: Math.min(limits.maxBatch, run.budget.remaining('TRAIN')),
+      },
+      evidence: successes(),
+      failedAttempts: run.evidence.observations('TRAIN').length - successes().length,
+      candidates: ranked,
+      counterexamples: ranked[0]?.score.mismatches ?? [],
+      alias,
+      ...(repair === undefined ? {} : { repair }),
+    });
+
+  const asProposals = (list: readonly RankedCandidate[]): CandidateProposal[] =>
+    list.map(({ model, evidenceIds }) => ({ model, evidenceIds }));
+
+  const idOf = (candidate: RankedCandidate): string => {
+    const record = candidates.get(candidate.score.modelHash);
+    if (!record) throw new Error('ranked candidate was never recorded');
+    return record.candidateId;
+  };
+
+  /** Adopts a ranking the evaluator computed and reports each score. */
+  const adopt = (ranking: Ranking, after: RankingRecord['after']) => {
+    ranked = ranking.ranked;
+    rankings.push({
+      round: rounds,
+      after,
+      order: ranked.map((candidate) => ({
+        candidateId: idOf(candidate),
+        matches: candidate.score.exactMatches,
+        total: candidate.score.total,
+        residualCents: candidate.score.totalAbsoluteResidualCents,
+      })),
+    });
+    for (const candidate of ranked) {
+      events.emit('candidate_scored', {
+        candidateId: idOf(candidate),
+        model: candidate.model,
+        matches: candidate.score.exactMatches,
+        valid: candidate.score.total,
+        totalResidualCents: candidate.score.totalAbsoluteResidualCents,
+        complexity: candidate.score.complexity,
+        evidenceIds: candidate.evidenceIds,
+      });
+    }
+  };
+
+  const rerank = (tools: ExperimentTools, after: RankingRecord['after']) => {
+    if (ranked.length === 0 || run.nondeterministic) return;
+    const result = tools.evaluateCandidates(asProposals(ranked));
+    if (result.ok) adopt(result.value, after);
+  };
+
+  type Executed = Extract<BatchReport, { status: 'COMPLETED' | 'STOPPED' }>;
+
+  /** One agent step that ends in a real batch, observed through the browser tools. */
+  async function probe(
+    tools: ExperimentTools,
+    role: Extract<AgentRole, 'experiment' | 'adversarial'>,
+    objective: string,
+  ): Promise<{ ok: true; report: Executed } | { ok: false; code: string; stop: boolean }> {
+    if (run.budget.remaining('TRAIN') <= 0) return { ok: false, code: 'BUDGET_EXCEEDED', stop: true };
+    const step = await session.ask({
+      role,
+      signal: inferenceSignal,
+      build: evidenceContext(role, objective),
+      accept: (decision) =>
+        decision.action === 'propose_batch' && decision.args.inputs.length <= limits.maxBatch
+          ? { ok: true, value: decision.args.inputs }
+          : { ok: false, code: 'BATCH_TOO_LARGE' },
+    });
+    if (!step.ok) return step;
+    const late = interrupted();
+    if (late !== null) return { ok: false, code: late, stop: true };
+
+    const result = await tools.proposeBatch(
+      { inputs: step.value, purpose: step.decision.purpose },
+      inferenceSignal,
+    );
+    if (!result.ok) return { ok: false, code: result.error.code, stop: true };
+    const report = result.value;
+    if (report.status === 'REJECTED') return { ok: false, code: 'INVALID_INPUT', stop: false };
+    // Recorded before any further model decision.
+    for (const entry of report.results) {
+      if (entry.outcome !== 'OBSERVED' && entry.outcome !== 'FAILED') continue;
+      for (const id of entry.observationIds) {
+        const record = run.evidence.get(id);
+        if (record?.kind === 'ATTEMPT') {
+          events.emit('experiment_result', { observation: record.observation, correlationId: step.correlationId });
+        }
+      }
+    }
+    return { ok: true, report };
+  }
+
+  async function propose(tools: ExperimentTools): Promise<{ ok: true } | { ok: false; code: string }> {
+    const previous = ranked;
+    const leader = previous[0];
+    const given = leader?.score.mismatches.length ?? 0;
+    const step = await session.ask({
+      role: 'hypothesis',
+      signal: inferenceSignal,
+      build: evidenceContext(
+        'hypothesis',
+        leader && given > 0
+          ? 'revise the model so that it also explains every counterexample'
+          : 'propose the simplest model that reproduces every observed price',
+      ),
+      accept: (decision) => {
+        if (decision.action !== 'propose_models') return { ok: false, code: 'SCHEMA_INVALID' };
+        const proposals = decision.args.candidates;
+        // The evaluator validates and scores; the agent's own claims are never used.
+        const result = tools.evaluateCandidates([...asProposals(previous), ...proposals]);
+        if (!result.ok) return { ok: false, code: result.error.code };
+        const unusable = new Set(
+          result.value.rejected
+            .filter((entry) => entry.reason === 'INVALID_MODEL' || entry.reason === 'INVALID_EVIDENCE')
+            .map((entry) => entry.proposalIndex - previous.length),
+        );
+        if (unusable.size >= proposals.length) return { ok: false, code: 'INVALID_MODEL' };
+        return { ok: true, value: { ranking: result.value, proposals } };
+      },
+    });
+    if (!step.ok) return { ok: false, code: step.code };
+
+    const added: string[] = [];
+    for (const entry of step.value.ranking.ranked) {
+      const hash = entry.score.modelHash;
+      if (candidates.has(hash)) continue;
+      const candidateId = newId();
+      const proposal = step.value.proposals[entry.proposalIndex - previous.length];
+      candidates.set(hash, {
+        candidateId,
+        modelHash: hash,
+        model: entry.model,
+        round: rounds,
+        limitations: proposal?.limitations ?? [],
+      });
+      added.push(candidateId);
+    }
+    adopt(step.value.ranking, 'PROPOSAL');
+    const best = ranked[0];
+    if (leader && best && given > 0 && added.length > 0) {
+      revisions.push({
+        round: rounds,
+        fromCandidateId: idOf(leader),
+        newCandidateIds: added,
+        openMismatches: given,
+        fitBefore: { matches: leader.score.exactMatches, total: leader.score.total },
+        fitAfter: { matches: best.score.exactMatches, total: best.score.total },
+      });
+    }
+    return { ok: true };
+  }
+
+  /** Adversarial probes against the strongest candidate. Returns whether another round is justified. */
+  async function challenge(tools: ExperimentTools): Promise<boolean> {
+    const target = ranked[0];
+    if (!target) return false;
+    const candidateId = idOf(target);
+    const outcome = await probe(tools, 'adversarial', 'find a real input that C1 predicts wrongly');
+    if (!outcome.ok) {
+      inferenceStop = outcome.code;
+      events.emit('warning', { code: 'CHALLENGE_BLOCKED', message: 'the strongest candidate was not challenged' });
+      return false;
+    }
+    let fresh = 0;
+    let mismatches = 0;
+    for (const entry of outcome.report.results) {
+      // A cached answer is evidence the model was already fitted against, not a new test.
+      if (entry.outcome !== 'OBSERVED' || entry.actualCents === null) continue;
+      const observationId = entry.observationIds.at(-1);
+      if (observationId === undefined) continue;
+      fresh += 1;
+      const predictedCents = predictCents(target.model, entry.input);
+      if (predictedCents === entry.actualCents) continue;
+      mismatches += 1;
+      const found = {
+        round: rounds,
+        candidateId,
+        observationId,
+        input: entry.input,
+        predictedCents,
+        actualCents: entry.actualCents,
+      };
+      counterexamples.push(found);
+      events.emit('counterexample', {
+        candidateId,
+        observationId,
+        predictedCents,
+        actualCents: entry.actualCents,
+      });
+    }
+    adversarialFresh += fresh;
+    const verdict = mismatches > 0 ? 'COUNTEREXAMPLE' : fresh > 0 ? 'NO_COUNTEREXAMPLE' : 'INCONCLUSIVE';
+    challenges.push({ round: rounds, candidateId, freshProbes: fresh, mismatches, outcome: verdict });
+    if (verdict === 'INCONCLUSIVE') {
+      events.emit('warning', { code: 'NO_FRESH_PROBE', message: 'no new input was observed; nothing was tested' });
+    }
+    rerank(tools, 'CHALLENGE');
+    if (outcome.report.stopReason !== null) {
+      inferenceStop = outcome.report.stopReason;
+      return false;
+    }
+    return mismatches > 0 || (ranked[0]?.score.mismatches.length ?? 0) > 0;
+  }
+
+  /** Discover, collect, then infer and challenge. A returned code ends the run before any model. */
+  async function infer(tools: ExperimentTools): Promise<string | null> {
+    stage('DISCOVERING');
+    const inspected = await tools.inspectUi(inferenceSignal);
+    if (!inspected.ok) return inspected.error.code;
+    const snapshot = inspected.value;
+    seen.snapshot = snapshot;
+    const discovered = await session.ask({
+      role: 'discovery',
+      signal: inferenceSignal,
+      build: (repair) => buildDiscoveryContext(snapshot, repair),
+      accept: async (decision) => {
+        if (decision.action !== 'select_mapping') return { ok: false, code: 'SCHEMA_INVALID' };
+        const selected = await tools.selectMapping(decision.args.mapping);
+        return selected.ok ? { ok: true, value: selected.value } : { ok: false, code: selected.error.code };
+      },
+    });
+    if (!discovered.ok) {
+      return discovered.code === 'AGENT_UNSUPPORTED' ? 'TARGET_UNSUPPORTED' : discovered.code;
+    }
+    seen.mapping = discovered.value;
+
+    stage('COLLECTING');
+    let blocked = interrupted();
+    if (blocked !== null) return blocked;
+    const first = await probe(tools, 'experiment', 'collect the first informative observations');
+    if (!first.ok) return first.code;
+    if (successes().length === 0) return first.report.stopReason ?? 'INSUFFICIENT_EVIDENCE';
+    if (first.report.stopReason !== null) inferenceStop = first.report.stopReason;
+
+    while (rounds < limits.maxRounds && inferenceStop === null) {
+      blocked = interrupted();
+      if (blocked !== null) {
+        inferenceStop = blocked;
+        break;
+      }
+      rounds += 1;
+      stage('INFERRING');
+      const proposed = await propose(tools);
+      if (!proposed.ok) {
+        inferenceStop = proposed.code;
+        break;
+      }
+      blocked = interrupted();
+      if (blocked !== null) {
+        inferenceStop = blocked;
+        break;
+      }
+      stage('CHALLENGING');
+      const justified = await challenge(tools);
+      // With no mismatch there is nothing to revise, and none is forced.
+      if (!justified || rounds >= limits.maxRounds || interrupted() !== null) break;
+
+      // Optional: only while a revision and a further challenge would still fit afterwards.
+      if (run.budget.remaining('TRAIN') > 0 && session.canPlan(['experiment', 'hypothesis', 'adversarial'])) {
+        stage('COLLECTING');
+        const more = await probe(tools, 'experiment', 'collect observations that separate the candidates');
+        if (more.ok) {
+          rerank(tools, 'EXPLORATION');
+          if (more.report.stopReason !== null) inferenceStop = more.report.stopReason;
+        } else if (more.stop) {
+          inferenceStop = more.code;
+        }
+      }
+    }
+    return null;
+  }
+
+  const freeze = (): FrozenRecord | null => {
+    const best = ranked[0];
+    if (!best) return null;
+    const candidateId = idOf(best);
+    const own = challenges.filter((entry) => entry.candidateId === candidateId && entry.freshProbes > 0);
+    const probes = own.reduce((sum, entry) => sum + entry.freshProbes, 0);
+    const statement =
+      best.score.exactMatches < best.score.total
+        ? `Best available model; it matches ${best.score.exactMatches} of ${best.score.total} training observations.`
+        : probes === 0
+          ? 'This model was not challenged with new inputs of its own.'
+          : own.some((entry) => entry.mismatches > 0)
+            ? 'A challenge of this model found a mismatch.'
+            : `No counterexample was found in ${probes} new probes of this model. That is not proof that it is correct.`;
+    const record: FrozenRecord = {
+      candidateId,
+      model: best.model,
+      modelHash: best.score.modelHash,
+      trainingFit: { matches: best.score.exactMatches, total: best.score.total },
+      challenged: probes > 0,
+      statement,
+    };
+    events.emit('model_frozen', { modelHash: record.modelHash, model: record.model });
+    return record;
+  };
+
+  events.emit('run_started', { mode: 'ui' });
+
+  const training = createBrowser('TRAIN');
+  let endedEarly: string | null;
+  try {
+    endedEarly = await infer(createExperimentTools(run, training));
+  } finally {
+    await training.close();
+  }
+
+  if (cancel.aborted) return finish('CANCELLED', 'CANCELLED');
+  const hasEvidence = successes().length > 0;
+  // Two prices for one input: no model of this target means anything.
+  if (run.nondeterministic) return finish(hasEvidence ? 'PARTIAL' : 'FAILED', 'TARGET_NONDETERMINISTIC');
+  frozen = freeze();
+  const cause = endedEarly ?? inferenceStop;
+  // A target that refused or throttled a session is not approached again with a new one (docs/08).
+  if (cause !== null && TARGET_REFUSALS.has(cause)) return finish(hasEvidence ? 'PARTIAL' : 'FAILED', cause);
+  const { snapshot, mapping } = seen;
+  if (!frozen || !mapping || !snapshot) {
+    return finish(hasEvidence ? 'PARTIAL' : 'FAILED', cause ?? 'NO_VALID_MODEL');
+  }
+
+  stage('VERIFYING');
+  if (challenges.length === 0) {
+    events.emit('warning', { code: 'CHALLENGE_BLOCKED', message: 'verifying without any adversarial test' });
+  }
+  const remaining = limits.durationMs - elapsed();
+  if (remaining <= 0) return finish('PARTIAL', 'DEADLINE_EXCEEDED');
+  const holdout = createBrowser('HOLDOUT');
+  try {
+    verification = await verifyFrozenModel({
+      run,
+      browser: holdout,
+      snapshot,
+      mapping,
+      frozen,
+      seed: dependencies.holdoutSeed,
+      signal: AbortSignal.any([cancel, timeoutSignal(remaining)]),
+      onResult: (observations, summary) => {
+        for (const observation of observations) {
+          events.emit('experiment_result', { observation, correlationId: null });
+        }
+        if (summary.attempted % 5 === 0) events.emit('verification_progress', { summary });
+      },
+    });
+  } finally {
+    await holdout.close();
+  }
+  events.emit('verification_progress', { summary: verification.summary });
+
+  if (cancelled()) return finish('CANCELLED', 'CANCELLED');
+  if (unstable()) return finish('PARTIAL', 'TARGET_NONDETERMINISTIC');
+  if (!verification.summary.sufficientEvidence) {
+    return finish('PARTIAL', verification.stopReason ?? 'INSUFFICIENT_EVIDENCE');
+  }
+  // Inference that was cut off is incomplete work, however well the frozen model then verified.
+  if (cause !== null) return finish('PARTIAL', cause);
+  // COMPLETE means every required stage ran, not that the model is accurate.
+  if (!challenges.some((entry) => entry.freshProbes > 0)) return finish('PARTIAL', 'CHALLENGE_NOT_COMPLETED');
+  return finish('COMPLETE', null);
+}

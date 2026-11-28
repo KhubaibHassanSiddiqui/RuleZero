@@ -10,6 +10,7 @@ export const HOLDOUT_RESERVE = 30;
 export class AttemptBudget {
   #total = 0;
   #exploration = 0;
+  #holdout = 0;
   readonly maxAttempts: number;
   readonly holdoutReserve: number;
 
@@ -34,7 +35,8 @@ export class AttemptBudget {
 
   remaining(phase: ObservationPhase): number {
     const overall = this.maxAttempts - this.#total;
-    if (phase === 'HOLDOUT') return overall;
+    // Holdout may not grow into attempts that exploration left unused.
+    if (phase === 'HOLDOUT') return Math.min(overall, HOLDOUT_RESERVE - this.#holdout);
     return Math.min(overall, this.maxAttempts - this.holdoutReserve - this.#exploration);
   }
 
@@ -42,7 +44,8 @@ export class AttemptBudget {
   tryConsume(phase: ObservationPhase): boolean {
     if (this.remaining(phase) <= 0) return false;
     this.#total += 1;
-    if (phase !== 'HOLDOUT') this.#exploration += 1;
+    if (phase === 'HOLDOUT') this.#holdout += 1;
+    else this.#exploration += 1;
     return true;
   }
 }
