@@ -17,8 +17,11 @@ export const MODEL_ROUTES: Readonly<Record<AgentRole, ModelRoute>> = Object.free
   adversarial: Object.freeze({ alias: SONNET_ALIAS, maxOutputTokens: 650 }),
 });
 
-/** Hard bound on the serialized request, in UTF-8 bytes (docs/13: bounded request envelope). */
-export const MAX_REQUEST_BYTES = 10_000;
+/**
+ * Hard bound on the serialized request, in UTF-8 bytes (docs/13: bounded request envelope). At the
+ * measured 3 bytes per token this keeps docs/13's estimate of about 2,500 input tokens.
+ */
+export const MAX_REQUEST_BYTES = 7_500;
 
 /**
  * Added to the request's byte length to bound its input tokens before dispatch. A token covers at

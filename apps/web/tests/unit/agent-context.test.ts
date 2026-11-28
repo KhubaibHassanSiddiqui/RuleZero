@@ -8,6 +8,7 @@ import {
   buildEvidenceContext,
   createEvidenceAliases,
   prioritizeEvidence,
+  REQUESTED_BATCH,
   type EvidenceContext,
 } from '../../src/server/agents/context';
 import { systemPrompt } from '../../src/server/agents/prompts';
@@ -17,11 +18,17 @@ import type { UiSnapshot } from '../../src/server/domain/experiment/ui';
 import type { ExperimentInput } from '../../src/server/domain/pricing/experiment-input';
 import { rankCandidates } from '../../src/server/domain/pricing/scoring';
 
-/** docs/13 planning figure for input. An assumption. */
-const INPUT_BYTES_PER_TOKEN = 4;
+/**
+ * From live run 1 (three claude-haiku calls): 2.97 to 3.06 request bytes per input token. Not
+ * established for Sonnet or for large contexts.
+ */
+const INPUT_BYTES_PER_TOKEN = 3;
 const INPUT_TOKEN_TARGET = 2_500;
-/** Assumed for compact JSON replies. An assumption, to be checked against real usage. */
-const REPLY_BYTES_PER_TOKEN = 3;
+/**
+ * From the one accepted reply of live run 1, assuming it was minified: about 2.25 characters per
+ * output token. One sample, one model: still an estimate.
+ */
+const REPLY_BYTES_PER_TOKEN = 2.25;
 
 const ROLES: AgentRole[] = ['discovery', 'experiment', 'hypothesis', 'adversarial'];
 
@@ -156,10 +163,26 @@ describe('worst-case contexts fit the request limit', () => {
   });
 });
 
-describe('worst-case replies fit the output caps (estimated)', () => {
+describe('reply sizes against the output caps (estimated at the measured density)', () => {
   const estimate = (value: unknown) => Math.ceil(Buffer.byteLength(JSON.stringify(value), 'utf8') / REPLY_BYTES_PER_TOKEN);
-  const purpose = 'p'.repeat(100);
-  const envelope = (role: AgentRole, action: string, args: unknown) => ({ role, action, purpose, args });
+  const envelope = (role: AgentRole, action: string, args: unknown) => ({
+    role,
+    action,
+    purpose: 'p'.repeat(60),
+    args,
+  });
+  /** The widest value of every field. */
+  const batchOf = (role: 'experiment' | 'adversarial', count: number) =>
+    estimate(
+      envelope(role, 'propose_batch', {
+        inputs: Array.from({ length: count }, () => ({
+          amountCents: 50_000,
+          membership: 'standard',
+          region: 'international',
+          weekend: false,
+        })),
+      }),
+    );
 
   it('a mapping with the longest IDs', () => {
     const long = `F${'x'.repeat(31)}`;
@@ -169,40 +192,88 @@ describe('worst-case replies fit the output caps (estimated)', () => {
     );
   });
 
-  it.each(['experiment', 'adversarial'] as const)('a full batch of twelve from %s', (role) => {
-    const inputs = Array.from({ length: 12 }, () => ({
-      amountCents: 50_000,
-      membership: 'standard',
-      region: 'international',
-      weekend: false,
-    }));
-    expect(estimate(envelope(role, 'propose_batch', { inputs }))).toBeLessThanOrEqual(MODEL_ROUTES[role].maxOutputTokens);
+  it.each(['experiment', 'adversarial'] as const)('the batch asked of %s fits with at least a tenth to spare', (role) => {
+    expect(batchOf(role, REQUESTED_BATCH[role])).toBeLessThanOrEqual(MODEL_ROUTES[role].maxOutputTokens * 0.9);
   });
 
-  const candidate = (offset: number) => ({
-    model: widestModel(offset),
-    evidenceIds: Array.from({ length: 10 }, () => 'E70'),
-    limitations: ['l'.repeat(100), 'l'.repeat(100)],
+  it('a batch of twelve does not fit the Experiment cap, which is why fewer are asked for', () => {
+    expect(batchOf('experiment', 12)).toBeGreaterThan(MODEL_ROUTES.experiment.maxOutputTokens);
+    expect(REQUESTED_BATCH).toEqual({ experiment: 8, adversarial: 10 });
   });
 
-  it('one widest candidate fits, with little room to spare', () => {
-    const tokens = estimate(envelope('hypothesis', 'propose_models', { candidates: [candidate(0)] }));
-    expect(tokens).toBeLessThanOrEqual(MODEL_ROUTES.hypothesis.maxOutputTokens);
-    expect(tokens).toBeGreaterThan(MODEL_ROUTES.hypothesis.maxOutputTokens * 0.8);
+  const reply = (candidate: unknown) => estimate(envelope('hypothesis', 'propose_models', { candidates: [candidate] }));
+
+  it('a candidate of six discounts and two surcharges fits', () => {
+    const wide = widestModel(0);
+    const candidate = {
+      model: {
+        ...wide,
+        discountRules: wide.discountRules.slice(0, 6).map((rule) => ({ ...rule, when: rule.when.slice(0, 2) })),
+        surchargeRules: wide.surchargeRules.slice(0, 2).map((rule) => ({ ...rule, when: rule.when.slice(2, 3) })),
+      },
+      evidenceIds: Array.from({ length: 5 }, () => 'E70'),
+      limitations: ['l'.repeat(60)],
+    };
+    expect(reply(candidate)).toBeLessThanOrEqual(MODEL_ROUTES.hypothesis.maxOutputTokens);
   });
 
-  it('three widest candidates do not fit, which is why one complete candidate is asked for', () => {
-    const candidates = [candidate(0), candidate(1), candidate(2)];
-    expect(estimate(envelope('hypothesis', 'propose_models', { candidates }))).toBeGreaterThan(
-      MODEL_ROUTES.hypothesis.maxOutputTokens,
-    );
+  it('KNOWN LIMIT: the widest model the grammar allows does not fit the Hypothesis cap', () => {
+    const candidate = {
+      model: widestModel(0),
+      evidenceIds: Array.from({ length: 5 }, () => 'E70'),
+      limitations: ['l'.repeat(60)],
+    };
+    expect(reply(candidate)).toBeGreaterThan(MODEL_ROUTES.hypothesis.maxOutputTokens);
     expect(systemPrompt('hypothesis')).toContain('Prefer ONE complete candidate');
+    expect(systemPrompt('hypothesis')).toContain('Use as few rules as the evidence needs');
+  });
+});
+
+describe('asking again after a cut-off reply', () => {
+  const user = (built: ReturnType<typeof buildEvidenceContext>) => built?.messages[1]?.content ?? '';
+  const context = (role: EvidenceContext['role'], repair: string | undefined, batchMax: number): EvidenceContext => {
+    const base = worstContext(role, false);
+    return {
+      ...base,
+      budget: { ...base.budget, batchMax },
+      ...(repair === undefined ? {} : { repair }),
+    };
+  };
+
+  it.each([
+    ['experiment', 8, 4],
+    ['adversarial', 10, 5],
+    ['experiment', 1, 1],
+  ] as const)('asks %s for at most half of %i inputs', (role, asked, half) => {
+    const text = user(buildEvidenceContext(context(role, 'MODEL_TRUNCATED', asked)));
+    expect(text).toContain(`batch_max=${half}\n`);
+    expect(text).toContain(`Send at most ${half} inputs.`);
+    expect(text).toContain('cut off');
+  });
+
+  it('asks Hypothesis for one small candidate', () => {
+    const text = user(buildEvidenceContext(context('hypothesis', 'MODEL_TRUNCATED', 12)));
+    expect(text).toContain('exactly one candidate');
+    expect(text).toContain('at most 3 evidenceIds');
+  });
+
+  it('does not shrink the batch for other rejections or a first attempt', () => {
+    expect(user(buildEvidenceContext(context('experiment', 'NOT_JSON', 8)))).toContain('batch_max=8\n');
+    expect(user(buildEvidenceContext(context('experiment', 'NOT_JSON', 8)))).not.toContain('cut off');
+    expect(user(buildEvidenceContext(context('experiment', undefined, 8)))).not.toContain('rejected');
+  });
+
+  it('asks every role for a minified reply with a short purpose', () => {
+    for (const role of ROLES) {
+      expect(systemPrompt(role)).toContain('no spaces or line breaks between tokens');
+      expect(systemPrompt(role)).toContain('"purpose":"<max 60 chars>"');
+    }
   });
 });
 
 describe('what a model is told', () => {
   it('gives no number that could act as a hint, only grammar and reply limits', () => {
-    const allowed = new Set([0, 1, 2, 4, 8, 10, 100, 150, 10_000, 100_000]);
+    const allowed = new Set([0, 1, 2, 4, 5, 8, 10, 60, 100, 10_000, 100_000]);
     for (const role of ROLES) {
       const numbers = [...systemPrompt(role).matchAll(/\d+/g)].map((match) => Number(match[0]));
       expect(numbers.filter((value) => !allowed.has(value))).toEqual([]);

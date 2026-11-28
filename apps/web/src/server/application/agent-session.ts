@@ -25,8 +25,8 @@ import type { EventRecorder } from './run-events';
 
 /** For planning only: the request size assumed for a call whose context is not built yet. */
 const PLANNED_REQUEST_BYTES = 6_000;
-/** docs/13 estimate of bytes per token. An estimate, never reported as usage. */
-const ESTIMATED_BYTES_PER_TOKEN = 4;
+/** An estimate, never reported as usage. Live run 1 measured about 3 request bytes per input token. */
+const ESTIMATED_BYTES_PER_TOKEN = 3;
 
 export const MAX_REPAIRS_PER_RUN = 1;
 
@@ -161,6 +161,7 @@ export function createAgentSession(options: AgentSessionOptions) {
       let rejectedReply: ReplyShape | null = null;
       if (!result.ok) {
         rejection = result.code;
+        rejectedReply = result.replyOutline ? { ...result.replyOutline, issues: [] } : null;
         // Only a reply that certainly arrived, but was incomplete or empty, may be asked for again.
         repairable = result.code === 'MODEL_TRUNCATED' || result.detail === 'EMPTY';
         if (!repairable) {

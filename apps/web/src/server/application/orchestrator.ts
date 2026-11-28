@@ -2,7 +2,13 @@
 // the limits, ranks, freezes and verifies. It knows no target: it is given browser sessions and
 // works only with snapshots, IDs, domain inputs and recorded evidence. It has no HTTP or UI.
 import { randomUUID } from 'node:crypto';
-import { buildDiscoveryContext, buildEvidenceContext, createEvidenceAliases, type EvidenceContext } from '../agents/context';
+import {
+  buildDiscoveryContext,
+  buildEvidenceContext,
+  createEvidenceAliases,
+  REQUESTED_BATCH,
+  type EvidenceContext,
+} from '../agents/context';
 import type { AgentRole } from '../config/models';
 import { abortCode } from '../domain/experiment/failures';
 import { isSuccessful, type ObservationPhase, type SuccessfulObservation } from '../domain/experiment/observation';
@@ -233,7 +239,11 @@ export async function runInference(dependencies: OrchestratorDependencies): Prom
       budget: {
         callsLeft: session.callsLeft,
         targetAttemptsLeft: run.budget.remaining('TRAIN'),
-        batchMax: Math.min(limits.maxBatch, run.budget.remaining('TRAIN')),
+        batchMax: Math.min(
+          role === 'hypothesis' ? limits.maxBatch : REQUESTED_BATCH[role],
+          limits.maxBatch,
+          run.budget.remaining('TRAIN'),
+        ),
       },
       evidence: successes(),
       failedAttempts: run.evidence.observations('TRAIN').length - successes().length,

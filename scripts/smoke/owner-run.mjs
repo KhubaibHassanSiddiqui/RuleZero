@@ -237,6 +237,11 @@ for (const call of report.dispatches) {
   console.log(
     `  ${call.role} ${call.alias} ${call.outcome} rejected=${call.rejection ?? 'no'} tokens=${shown(call.usage.totalTokens)} ms=${call.durationMs}`,
   );
+  // The outline of a rejected reply: its length, how it began and failing field names. No text.
+  const outline = call.rejectedReply;
+  if (outline) {
+    console.log(`    reply: ${outline.chars} chars, opening ${outline.opening} ${outline.issues.join(' ')}`.trimEnd());
+  }
 }
 console.log(
   `attempts: training ${report.attempts.training}, fresh adversarial ${report.attempts.adversarialFresh}, total ${report.attempts.total}`,

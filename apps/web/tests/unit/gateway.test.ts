@@ -127,6 +127,8 @@ describe('gateway adapter', () => {
       usageComplete: true,
       cost: { microUsd: 2_000 },
     });
+    // Length and opening survive; the text does not.
+    expect(result).toMatchObject({ replyOutline: { chars: choice.message.content?.length ?? 0 } });
     expect(JSON.stringify(result)).not.toContain('{\\"role');
     expect(spy).toHaveBeenCalledTimes(1);
   });
@@ -157,6 +159,7 @@ describe('gateway adapter', () => {
       alias: 'claude-haiku',
       code,
       detail: null,
+      replyOutline: null,
       dispatched: true,
       correlationId: 'res-1',
       durationMs: expect.any(Number) as number,

@@ -1,4 +1,5 @@
 import type { AgentRole, ModelAlias } from '../config/models';
+import type { ReplyOutline } from '../domain/reply-shape';
 
 export interface ChatMessage {
   readonly role: 'system' | 'user';
@@ -76,6 +77,8 @@ export type ModelResult =
       readonly ok: false;
       readonly code: ModelFailureCode;
       readonly detail: InvalidOutputDetail | null;
+      /** Of a completion that arrived but was not usable. Null when no reply text was received. */
+      readonly replyOutline: ReplyOutline | null;
       /** False only when nothing was handed to the transport. */
       readonly dispatched: boolean;
     });

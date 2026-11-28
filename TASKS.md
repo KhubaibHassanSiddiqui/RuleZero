@@ -29,7 +29,7 @@ Read CLAUDE.md and PROMPT.md. Only check tasks with actual evidence. G0–G5 in 
 - [ ] P3.2 Discovery -> Experiment -> Hypothesis -> Adversarial -> revision with actual observations, bounded loops/deadline, cancellation; independent freeze and holdout core.
   - Progress (local only, uncommitted, scripted model replies): built and passing offline, including falsify-and-revise on a real test-only UI (IMPLEMENTATION_STATUS.md "Phase 3 checkpoint B"). Awaiting owner review.
 - [ ] P3.3 One approved real run, log real counterexample/revision if found, actual metrics; G2. No more paid debugging until offline failure reproduced.
-  - Progress: the temporary owner entry point and client are built and pass offline, uncommitted and undeployed. No real run has been made.
+  - Live run 1 (2026-11-28, `2fd9d0e`) FAILED with `MODEL_TRUNCATED` after 3 paid calls; no experiment ran. G2 not passed (IMPLEMENTATION_STATUS.md "Live run 1").
 
 ## Phase 4 — durable backend (3h)
 - [ ] P4.1 Complete Redis repository/lease scripts, owner sessions, idempotency, global/phase accounting, stale recovery and cancellation race tests. No memory-based production quota.

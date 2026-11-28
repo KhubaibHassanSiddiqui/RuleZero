@@ -6,6 +6,7 @@ import type { AgentRole } from '../config/models';
 import { workflowMappingSchema } from '../domain/experiment/ui';
 import { experimentInputSchema } from '../domain/pricing/experiment-input';
 import { ruleModelSchema } from '../domain/pricing/rule-model';
+import { outlineReply, type ReplyOutline } from '../domain/reply-shape';
 import { boundedText, uuidSchema } from '../domain/wire';
 
 /** Only actions that have an implementation. The contract lists more; those are refused. */
@@ -107,18 +108,14 @@ function safeIssues(error: z.ZodError): string[] {
 }
 
 /** Enough of a rejected reply's shape to reproduce a parsing failure, and none of its content. */
-export interface ReplyShape {
-  readonly chars: number;
-  readonly opening: 'OBJECT' | 'FENCE' | 'OTHER' | 'EMPTY';
+export interface ReplyShape extends ReplyOutline {
   readonly issues: readonly string[];
 }
 
-export function describeReply(text: string, issues: readonly string[] = []): ReplyShape {
-  const start = text.trimStart();
-  const opening =
-    start === '' ? 'EMPTY' : start.startsWith('{') ? 'OBJECT' : start.startsWith('```') ? 'FENCE' : 'OTHER';
-  return { chars: text.length, opening, issues: [...issues] };
-}
+export const describeReply = (text: string, issues: readonly string[] = []): ReplyShape => ({
+  ...outlineReply(text),
+  issues: [...issues],
+});
 
 /** Mistakes of form may be repaired once. Asking for something unauthorised may not. */
 const REPAIRABLE: ReadonlySet<string> = new Set(['NOT_JSON', 'SCHEMA_INVALID', 'UNKNOWN_REFERENCE']);

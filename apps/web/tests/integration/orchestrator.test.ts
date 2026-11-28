@@ -193,6 +193,30 @@ describe('model decisions are validated before anything happens', () => {
     expect(report.status).toBe('COMPLETE');
   });
 
+  it('after a cut-off batch, asks for half as many and keeps only the outline of what was cut', async () => {
+    const cut = '```json\n{"role":"experiment","SECRET-REPLY-TEXT":';
+    const { report, requests } = await execute({
+      experiment: (request) => (request.turn === 1 ? { content: cut, finishReason: 'length' } : wide()),
+    });
+    const asked = requests.filter((request) => request.role === 'experiment').map((request) => request.text);
+    expect(asked[0]).toContain('batch_max=8\n');
+    expect(asked[1]).toContain('batch_max=4\n');
+    expect(asked[1]).toContain('Send at most 4 inputs.');
+    expect(report.dispatches[1]?.rejectedReply).toEqual({ chars: cut.length, opening: 'FENCE', issues: [] });
+    expect(JSON.stringify([report, requests])).not.toContain('SECRET-REPLY-TEXT');
+  });
+
+  it('asks the challenger for ten inputs, and still accepts the contract limit of twelve', async () => {
+    const twelve = Array.from({ length: 12 }, (_, i) => order(401 + i));
+    const { report, requests } = await execute({
+      experiment: wide,
+      hypothesis: correct,
+      adversarial: () => batch('adversarial', twelve),
+    });
+    expect(requests.find((request) => request.role === 'adversarial')?.text).toContain('batch_max=10\n');
+    expect(report.challenges).toMatchObject([{ freshProbes: 12 }]);
+  });
+
   it('repairs a mapping that names an unknown field', async () => {
     const wrong = { amountCents: 'F9', membership: 'F2', region: 'F3', weekend: 'F4', actionId: 'A1', outputId: 'O1' };
     const { report } = await execute({

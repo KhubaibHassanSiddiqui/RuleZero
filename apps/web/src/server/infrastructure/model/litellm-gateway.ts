@@ -6,6 +6,7 @@ import { z } from 'zod';
 import type { WebEnv } from '../../config/env';
 import { completionParams, MODEL_ROUTES, requestBytes, type CompletionParams } from '../../config/models';
 import { abortCode } from '../../domain/experiment/failures';
+import { outlineReply, type ReplyOutline } from '../../domain/reply-shape';
 import type {
   GatewayCost,
   InvalidOutputDetail,
@@ -79,19 +80,33 @@ function parseJson(text: string): unknown {
 
 type Verdict =
   | { ok: true; text: string; finishReason: string | null }
-  | { ok: false; code: ModelFailureCode; detail: InvalidOutputDetail | null; finishReason: string | null };
+  | {
+      ok: false;
+      code: ModelFailureCode;
+      detail: InvalidOutputDetail | null;
+      finishReason: string | null;
+      replyOutline: ReplyOutline | null;
+    };
 
 function judge(body: unknown): Verdict {
   const parsed = replySchema.safeParse(body);
   const choice = parsed.success ? parsed.data.choices[0] : undefined;
-  if (!choice) return { ok: false, code: 'MODEL_INVALID_OUTPUT', detail: 'MALFORMED', finishReason: null };
-  const finishReason = choice.finish_reason ?? null;
-  if (finishReason === 'length') return { ok: false, code: 'MODEL_TRUNCATED', detail: null, finishReason };
-  if (finishReason === 'content_filter') {
-    return { ok: false, code: 'MODEL_INVALID_OUTPUT', detail: 'FILTERED', finishReason };
+  if (!choice) {
+    return { ok: false, code: 'MODEL_INVALID_OUTPUT', detail: 'MALFORMED', finishReason: null, replyOutline: null };
   }
+  const finishReason = choice.finish_reason ?? null;
   const text = choice.message.content ?? '';
-  if (text.trim() === '') return { ok: false, code: 'MODEL_INVALID_OUTPUT', detail: 'EMPTY', finishReason };
+  const unusable = (code: ModelFailureCode, detail: InvalidOutputDetail | null): Verdict => ({
+    ok: false,
+    code,
+    detail,
+    finishReason,
+    // The text itself goes no further than this.
+    replyOutline: outlineReply(text),
+  });
+  if (finishReason === 'length') return unusable('MODEL_TRUNCATED', null);
+  if (finishReason === 'content_filter') return unusable('MODEL_INVALID_OUTPUT', 'FILTERED');
+  if (text.trim() === '') return unusable('MODEL_INVALID_OUTPUT', 'EMPTY');
   return { ok: true, text, finishReason };
 }
 
@@ -136,6 +151,7 @@ export function createModelPort(createCompletion: CreateCompletion, options: Mod
         ok: false,
         code,
         detail: null,
+        replyOutline: null,
         dispatched: false,
         ...record(UNKNOWN_USAGE, null, null),
       });
@@ -159,13 +175,21 @@ export function createModelPort(createCompletion: CreateCompletion, options: Mod
         const base = record(usage, verdict.finishReason, readGatewayCost(headers));
         return verdict.ok
           ? { ok: true, text: verdict.text, ...base }
-          : { ok: false, code: verdict.code, detail: verdict.detail, dispatched: true, ...base };
+          : {
+              ok: false,
+              code: verdict.code,
+              detail: verdict.detail,
+              replyOutline: verdict.replyOutline,
+              dispatched: true,
+              ...base,
+            };
       } catch (error) {
         // The raw provider error is deliberately neither logged nor returned.
         return {
           ok: false,
           code: transportFailure(error, signal, timeout),
           detail: null,
+          replyOutline: null,
           dispatched: true,
           ...record(UNKNOWN_USAGE, null, readGatewayCost(headers ?? errorHeaders(error))),
         };

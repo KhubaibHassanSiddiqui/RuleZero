@@ -6,11 +6,78 @@ Do not mark items done from planned work. No credentials, plaintext judge challe
 | 0 | **Complete; G0 PASSED 2026-11-27** (with accepted deferrals) | hosted evidence on `0c54457` | Local gate, CI, `verify:g0` 15/15 and removal 2/2 | See "G0: PASSED" |
 | 1 | **Complete; G1 PASSED 2026-11-27** | `88546e9`, pushed | Local gate, CI, owner private-window check | None for Phase 1 |
 | 2 | **Complete 2026-11-28** (limitations recorded; no named gate) | `eeefb94`, pushed | Local gate, CI, hosted checks 28/28, removal 6/6 | None for Phase 2; diagnostic code removal blocks release |
-| 3 | **In progress: live-test steps 1-2 done; push awaits approval** (checkpoints A, B and the C plan approved; offline plus owner-run real-Redis ledger check; G2 not attempted) | local commit, **not pushed** | "Phase 3 checkpoint C, step 1" | Approval to push (step 3) |
+| 3 | **In progress: live run 1 FAILED (`MODEL_TRUNCATED`); G2 NOT passed. Fix built offline; entry point closed** | `2fd9d0e`, pushed; fix committed locally, **not pushed** | "Reply-limit fix after live run 1", "Live run 1" | Approval to push the fix |
 | 4 | Not started | — | — | — |
 | 5 | Not started | — | — | — |
 | 6 | Not started | — | — | — |
 | 7 | Not started | — | — | — |
+
+## Phase 3 push (live-test step 3; owner-approved, 2026-11-28)
+Checked by the automated session unless stated. This supersedes the earlier "not pushed" and "not deployed" notes.
+- Before it: approved push URL; repository public, user-owned, not a fork (public API); remote `main` at `1b79cf0`, local one commit ahead with a clean tree. The pre-push history scan passed; remote `main` then matched `2fd9d0e792094800404e5bfd35674cd42dce7173`.
+- `ci` run 46122906716 and `secret-scan` run 46122906715 succeeded; both jobs had no unsuccessful step (18 and 10 steps). The CI logs were not read, so test counts on Linux are not recorded. Vercel reported both deployments completed.
+- By request at 12:52 local: web health 200 paused; target health 200, `/spike` and `/editor` 200. `/api/owner-run` POST for `preflight`, `run` and `cancel`, without a token and with a made-up one: 404 with an empty body; GET: 405 with an empty body (framework refusal, which shows the route exists). Three web diagnostic routes (no token) and three target diagnostic endpoints: 404 empty.
+- This shows the deployed route loads and is closed. It does not show that any open behaviour works on Vercel. No variable was set or read, no challenge created, no gateway or paid request made.
+- **Still open from step 3 (owner):** `pnpm.cmd owner:run closed` with a throwaway value in a real terminal, to exercise the hidden input.
+- These records are not committed.
+
+### Terminal check and step 4 (owner-reported, 2026-11-28)
+- The owner pasted `pnpm.cmd owner:run closed` from a real PowerShell terminal, with a throwaway value: **4 passed, 0 failed** (web health 200 paused; `preflight`, `run`, `cancel` 404 and empty). The input prompt showed no characters in the pasted output. This closes the step 3 item and the "hidden input untested" gap for this one use.
+- The owner then reported that the environment variables are set and the web app redeployed. **Not verified:** the automated session read no variable and holds no token.
+- Checked by request at 12:59 local, without a token: web health 200 paused; target health 200; `/api/owner-run` (three actions) and the three web diagnostic routes 404 empty. Without a token the entry point looks the same open or closed, so this says nothing about whether it is enabled; preflight will.
+- **Correction to the plan's order:** preflight needs the challenge URL, so the owner creates the blind challenge **before** step 5, and the same link is used for the run (it expires after 24 h). The private confirmation of key expiry and balance and the paid-run approval stay in step 6.
+
+### Preflight, step 5 (owner-run, owner-reported, 2026-11-28)
+- The owner pasted `pnpm.cmd owner:run preflight` against the deployment of `2fd9d0e`: **9/9 PASS, READY, no completion requested**: `policy`, `gatewayListsBothModels`, `storageReachable`, `pauseFlagClear`, `noActiveLease`, `approvalUnused`, `envelopeFits`, `targetInspected`, `diagnosticsDisabled`; controls seen: 4 fields, 1 action, 1 output. The pasted output held no token or URL. The automated session did not run it, and the run time was not reported.
+- Taken from the checks (not otherwise observed): from Vercel, the adapter's client listed both aliases, the plain storage reads worked on the configured Redis, the owner policy built from the Production settings, and the new bundle launched Chromium and inspected the owner's challenge.
+- It does **not** show a completion, a ledger write or script on this deployment, a browser submission through this route, or the cost header.
+
+### Live run 1, steps 6-7 (owner-run, 2026-11-28): FAILED, `MODEL_TRUNCATED`. G2 NOT passed
+**Source:** the owner approved the run after the private expiry and balance checks (values not shared), ran it once and pasted the output. The automated session read only the shareable evidence file (costs withheld); it did not open the private cost file, did not run the script and read no Vercel logs or variables. Run ID `71893689-4500-4305-a465-1714ce47d36d`, deployment of `2fd9d0e`.
+
+| Call | Alias | Request bytes | Prompt / completion / total tokens | Latency | Result |
+|---|---|---|---|---|---|
+| discovery | `claude-haiku` | 2186 | 735 / 103 / 838 | 886 ms | accepted |
+| experiment | `claude-haiku` | 1679 | 548 / 500 / 1048 | 2144 ms | cut off at `max_tokens` |
+| experiment, the one repair | `claude-haiku` | 1789 | 590 / 500 / 1090 | 2477 ms | cut off at `max_tokens` |
+
+- 3 paid dispatches, 2,976 reported tokens, all usage complete; elapsed 10.2 s; every settlement `OK`, finalize `OK` (so by the ledger's rules 3 calls stay charged; counters not read). **0 target submissions; no candidate, challenge, counterexample, revision, frozen model or holdout.** No cost figure is recorded here.
+- **Shown by this run:** budget-protected LiteLLM calls from the Vercel runtime through the ledger (the Phase 0 deferral "gateway call from Vercel through budgeted code" is met for these calls); `max_tokens` enforced; a real Haiku discovery decision that passed mapping validation; the repair limit and fail-closed end worked. The evidence says cost source `provider`, which requires the cost header on all three replies, so the header name is right (billing match still unverified).
+- G2 items 1-3 and 4c are **not** shown; 4a, 4b and the hosted check are.
+- **Offline reproduction** (temporary test, deleted): a cut-off experiment reply and cut-off repair give the same status, dispatch sequence, 3 reserved calls and no submission. The behaviour is reproduced; the reason the real reply was long is **inferred**, because its text was not kept.
+- **Likely cause: the reply-size assumption was wrong.** The discovery reply, if compact, was about 2.25 characters per token, not the assumed 3. At 2.25, a compact batch of 12 typical inputs is about 495 of the 500 tokens, so wider values or any extra formatting overflow. The repair only asked for "shorter" and gave no smaller number.
+- **Input estimate also optimistic:** measured 2.97-3.06 request bytes per token, not 4. A 10,000-byte request would be about 3,300 input tokens, above docs/13's 2,500 estimate. The reservation bound (bytes + 256 + cap) stayed above real usage on all three. These three calls do not establish density for Sonnet or large contexts.
+- **My omission:** the approved safe failure details keep nothing for a truncated reply, because the adapter drops its text before they are recorded (`rejectedReply: null`).
+- **Proposed, not made (needs approval):** (1) ask for at most 8 inputs from Experiment and 10 from Adversarial (contract and hard limit stay 12; no output cap raised); (2) ask for no spaces or line breaks and a shorter purpose, and after truncation ask for at most half as many inputs; ask Hypothesis for fewer cited IDs and one short limitation; (3) keep length and opening kind of truncated and other rejected replies, never text; (4) recalibrate the size tests to 3 input bytes and 2.25 reply characters per token, stating that the widest legal hypothesis candidate then does not fit; (5) lower the request cap from 10,000 to 7,500 bytes so docs/13's estimate holds. Raising Experiment's `max_tokens` is the alternative to (1); not recommended.
+- **The approval is consumed.** Another run needs the fix, the full gate, a commit and push (each approved), a new `OWNER_RUN_ID` and token, preflight and new paid approval.
+- **Step 8 (disable the entry point): pending owner report.** (Done; see below.)
+
+### Step 8: entry point closed (owner-run, 2026-11-28)
+- The owner pasted `owner:run closed` with the old token: **4 passed, 0 failed** (web health 200 paused; `preflight`, `run`, `cancel` 404 and empty). The deletion of the two variables in Vercel was not separately stated or verified, and a 404 does not prove it.
+- Checked by request at 13:14 local: web health 200 paused, target health 200, `/api/owner-run` without a token 404 empty.
+
+### Read-only gateway key query (owner-run, reviewed 2026-11-28)
+`pnpm.cmd smoke:gateway-info` (GET only). Its private lines and exact values stay with the owner; **no spend, balance or price figure is recorded here.**
+- The key route answered. Gateway-reported expiry agrees with the organizer's "about 29 December 2026"; the exact time is the owner's. Request limit 60 per minute (the ledger holds 45); no token-per-minute limit or budget reset reported; exactly the two approved aliases.
+- All three pricing routes answered but gave **no usable base input and output rate** for either alias. Some other price fields were present; base rates were not derived from them. Enforcement therefore stays conservative-call-cap, and call limits do not guarantee a spending limit.
+- These are the gateway's own figures, not reconciled with organizer billing.
+
+### Reply-limit fix after live run 1 (2026-11-28, local only; approved; not committed or deployed)
+No gateway request, hosted Redis command, deployment or paid call. No output cap or contract limit was raised, and **no ledger script changed**, so the real-Redis result still applies.
+1. Experiment is asked for at most 8 inputs and Adversarial for 10; a complete reply with up to 12 is still accepted.
+2. All prompts ask for one minified object and a purpose of at most 60 characters; Hypothesis for few rules, at most 5 cited IDs and 1 limitation. After a cut-off, a batch role is asked for at most half as many inputs, and Hypothesis for one small candidate with at most 3 IDs and no limitation.
+3. A rejected or cut-off completion keeps its length and opening kind (never text); `owner:run` prints them.
+4. Size tests now assume 3 request bytes per input token and 2.25 reply characters per output token (from live run 1: three Haiku inputs, one accepted reply assumed minified; **not established for Sonnet or large contexts**). The requested batches fit with at least 10% spare; 12 widest inputs exceed Experiment's cap; a candidate with 6 discount and 2 surcharge rules fits. **Known limit: the widest legal model does not fit Hypothesis's 1,200 tokens.**
+5. Request cap lowered from 10,000 to 7,500 bytes. The largest per-call token bound is now 8,956 (supersedes 11,456 and the 10,000-byte figures above). To keep a worst-case discovery context within it, option text shown to the model is cut at 16 characters instead of 20.
+
+| Command (final code) | Result |
+|---|---|
+| frozen install, `lint`, `typecheck`, `build`, `verify:trace` | pass (three routes) |
+| `test:unit` / `test:integration` | 496/496, 185/185 |
+| `test:e2e` | 110/110 browser tests, 14/14 Playwright; offline loop requests 1,757-3,553 bytes |
+| `audit --prod`, `secrets:test`, `secrets:tree`, `secrets:history`, whitespace | no known vulnerabilities; 16/16; 216 publishable files clean; history clean; clean |
+
+**Not verified:** whether the real models follow the smaller requests or stay within any cap. Only a new approved run can show that. The earlier intermittent integration failure did not recur and is still unexplained.
 
 ## Phase 2 records push (supplied by the owner from the previous session)
 Not re-checked in the Phase 3 session, apart from local `main` being at `1b79cf0` with a clean tree at its start.
@@ -548,7 +615,7 @@ Node 26.13.1 (`engines` 26.x; Vercel docs list 26.x as available and default, ch
 5. Gateway: exact aliases via `/models`, approved tiny smoke, usage/`max_tokens` behaviour, verified rates or approved call caps, remaining balance and key expiry.
 
 ## Next action
-Live-test step 1 is built (see "Phase 3 checkpoint C, step 1") and, at the owner's request, committed locally on `main` (step 2); this supersedes the "not committed" notes in the Phase 3 sections. Next is step 3, the push: it needs its own approval, as do the later steps and the paid run. Follow the order in the checkpoint C plan. Before any paid call the owner privately confirms the exact key expiry and remaining balance. `RUNS_PAUSED` stays true throughout. No commit or push without approval.
+Live-test step 1 is built (see "Phase 3 checkpoint C, step 1") and, at the owner's request, committed locally on `main` (step 2); this supersedes the "not committed" notes in the Phase 3 sections. Step 3, the push, is done (see "Phase 3 push"). The approved reply-limit fix is built, passes offline and, at the owner's request, is committed locally on `main` (this supersedes the "not committed" notes about it); the entry point is closed. Next, each with its own approval: push (redeploys both apps); the owner sets a **new** `OWNER_RUN_ID` and `OWNER_RUN_TOKEN` and redeploys; the challenge (the earlier one if its link has not expired); preflight; private balance check and paid approval; one run; disable and `closed`. Do not run paid calls to debug. G2 is not passed; do not start Phase 4. Follow the order in the checkpoint C plan. Before any paid call the owner privately confirms the exact key expiry and remaining balance. `RUNS_PAUSED` stays true throughout. No commit or push without approval.
 
 ## Superseded: next action after Phase 2 (history)
 Phase 2 is complete. Committing these records and pushing them each need owner approval (a push redeploys both apps). Do not start Phase 3 until the owner asks.

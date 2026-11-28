@@ -157,8 +157,8 @@ describe('paid run policy', () => {
     // 3 input tokens at 1 USD per million plus 1 output token at 2: five micro-USD.
     expect(result.reserveCost('claude-haiku', 3, 1)).toBe(5);
     expect(result.reserveCost('claude-sonnet-5-5', 1, 1)).toBe(31);
-    // Worst call: 10,256 input and 1,200 output Sonnet tokens.
-    expect(result.envelope.costMicroUsd).toBe(12 * (102_560 + 24_600));
+    // Worst call: 7,756 input and 1,200 output Sonnet tokens.
+    expect(result.envelope.costMicroUsd).toBe(12 * (77_560 + 24_600));
     expect(result.settledCost('claude-haiku', { promptTokens: 100, completionTokens: 50, totalTokens: 150 })).toBe(200);
     expect(result.settledCost('claude-haiku', { promptTokens: 100, completionTokens: null, totalTokens: 150 })).toBeNull();
   });
