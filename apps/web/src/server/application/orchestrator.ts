@@ -14,12 +14,13 @@ import { abortCode } from '../domain/experiment/failures';
 import { isSuccessful, type ObservationPhase, type SuccessfulObservation } from '../domain/experiment/observation';
 import type { UiSnapshot, WorkflowMapping } from '../domain/experiment/ui';
 import { predictCents } from '../domain/pricing/evaluate';
-import { fitRuleThresholds } from '../domain/pricing/fit-rule-thresholds';
+import { nextBoundaryProbe } from '../domain/pricing/boundary-probe';
+import { fitRuleModel } from '../domain/pricing/fit-rule-model';
 import { inputFingerprint, type ExperimentInput } from '../domain/pricing/experiment-input';
 import type { ValidRuleModel } from '../domain/pricing/rule-model';
 import { rankCandidates, type CandidateProposal, type RankedCandidate, type Ranking } from '../domain/pricing/scoring';
 import type { RunEvent, TerminalStatus } from '../domain/run/events';
-import { adjustmentNote, MAX_RECORDED_CANDIDATES } from '../domain/threshold-fit';
+import { correctionNote, MAX_RECORDED_CANDIDATES } from '../domain/threshold-fit';
 import type { BrowserPort } from '../ports/browser';
 import { createAgentSession, type DispatchRecord } from './agent-session';
 import type { AttemptRecord } from './evidence-log';
@@ -45,6 +46,9 @@ export interface RunLimits {
 
 /** docs/05: how many earlier training inputs are submitted again to look for nondeterminism. */
 export const SELECTED_REPEATS = 3;
+
+/** docs/05: the most inputs code submits to locate a model's amount thresholds. */
+export const MAX_BOUNDARY_PROBES = 12;
 
 /** The first, middle and last of the distinct observed inputs: fixed, so that a run can be replayed. */
 export function selectRepeats(rows: readonly SuccessfulObservation[], limit: number): ExperimentInput[] {
@@ -210,13 +214,14 @@ export async function runInference(dependencies: OrchestratorDependencies): Prom
   let inferenceStop: string | null = null;
   let rounds = 0;
   let adversarialFresh = 0;
-  /** The candidate code made by moving thresholds, if it made one. */
-  let adjustment: { readonly candidateId: string; readonly moves: number } | null = null;
+  /** The candidate code made by correcting an agent's one, if it made one. */
+  let adjustment: { readonly candidateId: string; readonly note: string } | null = null;
   /** What discovery established. Verification requires the same form and mapping. */
   const seen: { snapshot: UiSnapshot | null; mapping: WorkflowMapping | null } = { snapshot: null, mapping: null };
   /** Read through functions: both can change while an operation is awaited. */
   const cancelled = (): boolean => cancel.aborted;
   const unstable = (): boolean => run.nondeterministic;
+  const stoppedBy = (): string => inferenceStop ?? '';
 
   const stage = (status: Extract<RunEvent, { type: 'stage_changed' }>['payload']['status']) => {
     events.emit('stage_changed', { status, round: rounds });
@@ -596,15 +601,52 @@ export async function runInference(dependencies: OrchestratorDependencies): Prom
   }
 
   /**
-   * Before freezing, code may move the strongest candidate's amount thresholds so that it also fits
-   * training rows it missed (docs/05). It sees training evidence only: no holdout input exists yet.
-   * No model and no target is called, and the candidate it makes is named as code's own.
+   * Before anything is frozen, code locates the strongest model's amount thresholds with real
+   * submissions, halving the gap between what it has seen on either side (docs/05). No agent and no
+   * model call. Each is a charged, stored training attempt, and the holdout reserve is untouched.
+   * A first correction, kept only in memory, lets prices be read where a value is still wrong.
+   */
+  async function locateThresholds(tools: ExperimentTools): Promise<void> {
+    let submitted = 0;
+    while (submitted < MAX_BOUNDARY_PROBES && run.budget.remaining('TRAIN') > 0 && interrupted() === null) {
+      const leader = ranked[0];
+      if (!leader) break;
+      const observations = run.evidence.observations('TRAIN');
+      const reading = fitRuleModel(leader.model, observations)?.model ?? leader.model;
+      const input = nextBoundaryProbe(reading, observations);
+      if (!input) break;
+      const result = await tools.proposeBatch(
+        { inputs: [input], purpose: 'boundary search by code' },
+        inferenceSignal,
+        recordAttempt(null),
+      );
+      if (!result.ok || result.value.status === 'REJECTED') break;
+      submitted += 1;
+      if (result.value.stopReason !== null) {
+        inferenceStop ??= result.value.stopReason;
+        break;
+      }
+    }
+    if (submitted === 0) return;
+    events.emit('warning', {
+      code: 'BOUNDARY_SEARCH',
+      message: `code, not an agent, submitted ${submitted} input${submitted === 1 ? '' : 's'} to locate amount thresholds`,
+    });
+    rerank(tools, 'EXPLORATION');
+    await journal.checkpoint();
+  }
+
+  /**
+   * Before freezing, code may move the strongest candidate's amount thresholds, and change values of
+   * its existing rules, so that it also fits training rows it missed (docs/05). It never adds a rule.
+   * It sees training evidence only: no holdout input exists yet. No model and no target is called,
+   * and the candidate it makes is named as code's own.
    */
   async function adjust(): Promise<void> {
     const parent = ranked[0];
     if (!parent || parent.score.mismatches.length === 0 || candidates.size >= MAX_RECORDED_CANDIDATES) return;
     const observations = run.evidence.observations('TRAIN');
-    const fit = fitRuleThresholds(parent.model, observations);
+    const fit = fitRuleModel(parent.model, observations);
     if (!fit) return;
     const explained = parent.score.mismatches.map((entry) => entry.observationId).filter((id) => fit.matched.has(id));
     const evidenceIds = [...new Set([...explained, ...parent.evidenceIds])].slice(0, 70);
@@ -615,8 +657,9 @@ export async function runInference(dependencies: OrchestratorDependencies): Prom
     candidates.set(record.modelHash, { ...record, limitations: [] });
     journal.candidate({ ...record, agentStatedLimitations: [] });
     ranked = ranking.ranked;
-    adjustment = { candidateId: record.candidateId, moves: fit.moves };
-    events.emit('warning', { code: 'THRESHOLD_ADJUSTED', message: adjustmentNote(fit.moves) });
+    const note = correctionNote(fit.thresholds, fit.values);
+    adjustment = { candidateId: record.candidateId, note };
+    events.emit('warning', { code: 'THRESHOLD_ADJUSTED', message: note });
     announceScores();
     await journal.checkpoint();
   }
@@ -629,7 +672,7 @@ export async function runInference(dependencies: OrchestratorDependencies): Prom
     const probes = own.reduce((sum, entry) => sum + entry.freshProbes, 0);
     const code = adjustment?.candidateId === candidateId ? adjustment : null;
     const statement = code
-      ? `${adjustmentNote(code.moves)} It matches ${best.score.exactMatches} of ${best.score.total} training observations and was not challenged afterwards.`
+      ? `${code.note} It matches ${best.score.exactMatches} of ${best.score.total} training observations and was not challenged afterwards.`
       : best.score.exactMatches < best.score.total
         ? `Best available model; it matches ${best.score.exactMatches} of ${best.score.total} training observations.`
         : probes === 0
@@ -654,7 +697,12 @@ export async function runInference(dependencies: OrchestratorDependencies): Prom
   const training = createBrowser('TRAIN');
   let endedEarly: string | null;
   try {
-    endedEarly = await infer(createExperimentTools(run, training));
+    const tools = createExperimentTools(run, training);
+    endedEarly = await infer(tools);
+    // A target that refused or throttled this session is asked nothing further (docs/08).
+    if (endedEarly === null && !cancel.aborted && !TARGET_REFUSALS.has(stoppedBy())) {
+      await locateThresholds(tools);
+    }
   } finally {
     await training.close();
   }

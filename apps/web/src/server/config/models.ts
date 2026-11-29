@@ -13,7 +13,7 @@ export interface ModelRoute {
 export const MODEL_ROUTES: Readonly<Record<AgentRole, ModelRoute>> = Object.freeze({
   discovery: Object.freeze({ alias: HAIKU_ALIAS, maxOutputTokens: 500 }),
   experiment: Object.freeze({ alias: HAIKU_ALIAS, maxOutputTokens: 900 }),
-  hypothesis: Object.freeze({ alias: SONNET_ALIAS, maxOutputTokens: 1200 }),
+  hypothesis: Object.freeze({ alias: SONNET_ALIAS, maxOutputTokens: 2400 }),
   adversarial: Object.freeze({ alias: SONNET_ALIAS, maxOutputTokens: 1100 }),
 });
 

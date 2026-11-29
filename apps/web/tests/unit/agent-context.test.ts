@@ -243,13 +243,13 @@ describe('reply sizes against the output caps (estimated at the measured density
     expect(reply(candidate)).toBeLessThanOrEqual(MODEL_ROUTES.hypothesis.maxOutputTokens);
   });
 
-  it('KNOWN LIMIT: the widest model the grammar allows does not fit the Hypothesis cap', () => {
+  it('even the widest model the grammar allows now fits the Hypothesis cap; short ones are still asked for', () => {
     const candidate = {
       model: widestModel(0),
       evidenceIds: Array.from({ length: 3 }, () => 'E70'),
       limitations: ['l'.repeat(40)],
     };
-    expect(reply(candidate)).toBeGreaterThan(MODEL_ROUTES.hypothesis.maxOutputTokens);
+    expect(reply(candidate)).toBeLessThanOrEqual(MODEL_ROUTES.hypothesis.maxOutputTokens);
     expect(systemPrompt('hypothesis')).toContain('Send ONE complete candidate');
     expect(systemPrompt('hypothesis')).toContain('Cite at most 3 evidence IDs');
     expect(systemPrompt('hypothesis')).toContain('rule ids of one or two characters');

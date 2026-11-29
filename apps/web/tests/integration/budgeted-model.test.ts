@@ -3,7 +3,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { openPaidRun, reportedTokens } from '../../src/server/application/budgeted-model';
 import { parseWebEnv } from '../../src/server/config/env';
-import { INPUT_TOKEN_OVERHEAD } from '../../src/server/config/models';
+import { INPUT_TOKEN_OVERHEAD, MODEL_ROUTES } from '../../src/server/config/models';
 import { paidPolicy, type PaidPolicy } from '../../src/server/config/paid-policy';
 import { createModelPort, type CreateCompletion } from '../../src/server/infrastructure/model/litellm-gateway';
 import { contestKeyPrefix, createRunLedger } from '../../src/server/infrastructure/redis/run-ledger';
@@ -240,7 +240,11 @@ describe('a paid run', () => {
     const call = await cheap.run.complete('hypothesis', messages, live());
     expect(call).toMatchObject({ settlement: 'OK' });
     if (call.status !== 'DISPATCHED') throw new Error('refused');
-    const reserved = policy.reserveCost('claude-sonnet-5-5', call.requestBytes + INPUT_TOKEN_OVERHEAD, 1_200);
+    const reserved = policy.reserveCost(
+      'claude-sonnet-5-5',
+      call.requestBytes + INPUT_TOKEN_OVERHEAD,
+      MODEL_ROUTES.hypothesis.maxOutputTokens,
+    );
     // Settling a lower cost never refunds it.
     expect(await cheap.record('used_cost')).toBe(String(reserved));
     await cheap.run.finalize();

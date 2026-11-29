@@ -12,11 +12,11 @@
 |---|---|---:|---|
 | Discovery | Haiku | 500 | Small mapping/unsupported decision |
 | Experiment | Haiku | 900 | Structured batch or search action |
-| Hypothesis | Sonnet | 1200 | Multi-candidate executable rules and revision |
+| Hypothesis | Sonnet | 2400 | Multi-candidate executable rules and revision |
 | Adversarial | Sonnet | 1100 | Targeted counterexamples and disagreement |
 | Formatting/verification | no model | 0 | deterministic display and comparison |
 
-**Experiment and Adversarial caps (raised 2026-11-29).** They were 500 and 650. In hosted and real-model runs, replies were cut off at exactly those limits (up to 4 of 12 calls in one run, which ended `PARTIAL` when the last call was cut off with none left to repair it). Accepted replies used about 115 to 535 tokens. Why the cut-off replies ran long is not known: raw replies are not stored. A higher cap is not shown to stop truncation until a real run shows it. Other limits (12 calls, 40,000 tokens per run) are unchanged.
+**Experiment and Adversarial caps (raised 2026-11-29).** They were 500 and 650. In hosted and real-model runs, replies were cut off at exactly those limits (up to 4 of 12 calls in one run, which ended `PARTIAL` when the last call was cut off with none left to repair it). Accepted replies used about 115 to 535 tokens. Why the cut-off replies ran long is not known: raw replies are not stored. A higher cap is not shown to stop truncation until a real run shows it. A later hosted run then used 719 to 735 tokens in three Experiment and Adversarial replies, above their old caps, with no cut-off, and its Hypothesis reply was cut off twice at 1200; that cap was raised to **2400**. At the speed observed (about 7 ms per output token) a full reply stays inside the 25 s request timeout; this is an estimate, not shown. Other limits (12 calls, 40,000 tokens per run) are unchanged.
 Escalate Haiku -> Sonnet only once per role/run after a documented capability failure, within same total call/cost caps. Do not downgrade Sonnet automatically or change alias if auth fails. Compact contexts, exact role-specific schema, no full conversation or screenshots. Output cap can be lowered; if truncation occurs, return bounded repair or partial. Prefer compact single candidate over truncated 3-candidate JSON; rank up to three when provided. Agent tool decisions execute real server-side tools even when normalized JSON fallback used; native tool calling optional.
 
 ## Gateway adapter

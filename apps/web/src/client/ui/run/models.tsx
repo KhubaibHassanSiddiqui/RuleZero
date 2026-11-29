@@ -120,7 +120,7 @@ function CandidateBadges({ candidate, finished }: Readonly<{ candidate: Candidat
           Frozen
         </Chip>
       ) : null}
-      {candidate.adjustedByCode ? <Chip tone="warning">Thresholds moved by code, not by an agent</Chip> : null}
+      {candidate.adjustedByCode ? <Chip tone="warning">Corrected by code, not by an agent</Chip> : null}
       {candidate.highestFit ? <Chip>{finished ? 'Highest training fit' : 'Highest training fit so far'}</Chip> : null}
       {candidate.counterexamples.length > 0 ? (
         <Chip tone="warning">

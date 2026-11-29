@@ -136,7 +136,18 @@ describe('a complete run', () => {
   it('stops after three rounds when the model never fits, and reports it as low match', async () => {
     const { report } = await execute({
       experiment: () => batch('experiment', [order(100), order(200, 'gold'), order(300, 'standard', 'international')]),
-      hypothesis: ({ turn }) => propose([ruleModel(100 * turn, null)], ['E1']),
+      // A rule on a condition no training row has: no change of its values explains anything, so
+      // code's own correction cannot repair it either.
+      hypothesis: ({ turn }) =>
+        propose(
+          [
+            {
+              ...ruleModel(null, null),
+              discountRules: [{ id: 'w', when: [{ field: 'weekend', op: 'eq', value: true }], discountBps: 100 * turn }],
+            },
+          ],
+          ['E1'],
+        ),
       adversarial: ({ turn }) => batch('adversarial', [order(400 + turn), order(440 + turn, 'gold')]),
     });
     expect(report.rounds).toBe(3);

@@ -94,6 +94,13 @@ export function fitThresholds<Model>(space: ThresholdSpace<Model>, start: Assess
   return moves === 0 ? null : { ...current, moves };
 }
 
+/** As above, for a correction that may also have changed values of existing rules. */
+export function correctionNote(thresholds: number, values: number): string {
+  if (values === 0) return adjustmentNote(thresholds);
+  const moved = thresholds > 0 ? `moved ${thresholds} threshold${thresholds === 1 ? '' : 's'} and ` : '';
+  return `Code, not an agent, ${moved}changed ${values} rate, surcharge or cap value${values === 1 ? '' : 's'} to fit training results. Others may fit too.`;
+}
+
 /** The same wording wherever an adjusted model is named. Kept within an event message. */
 export const adjustmentNote = (moves: number): string =>
   `Code, not an agent, moved ${moves} number threshold${moves === 1 ? '' : 's'} to fit training results. Other values may fit them too.`;
