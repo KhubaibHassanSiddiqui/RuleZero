@@ -9,9 +9,21 @@ Do not mark items done from planned work. No credentials, plaintext judge challe
 | 3 | **Complete; G2 PASSED 2026-11-28** (live run 3, after two failed runs; entry-point close-out owner-reported; reliability concerns recorded) | `86912ea` (code); G2 records `db163fb` pushed (owner-approved, 2026-11-28): `ci` run 46129986090 and `secret-scan` run 46129986144 succeeded, both apps deployed; at 14:37 local web 200 paused, target 200, `/api/owner-run` and diagnostic routes 404 without a token the close-out was later pushed as `3f1d2d2`, see "Phase 3 close-out push" | "G2: PASSED" | None for Phase 3; temporary code removal blocks release |
 | 4 | **Closed by owner instruction 2026-11-29: backend built, deployed and checked; G3 NOT passed** (no executing run on the deployment) | `2335332` (code) and the records after it | See "Phase 4 close-out" | G3 evidence of a hosted executing run is carried forward as release blocker 5 |
 | 5 | **Complete 2026-11-29; G4 UI passed** (UI behaviour on local and CI test doubles; hosted: GET-only checks while paused) | `ef5e17d`, pushed | Local gate, `ci` and `secret-scan` green, hosted GET checks 16/16; see "Phase 5 close-out" | None for Phase 5; open intermittent test failure; G3 still not passed |
-| 5B | **Portable source generation: pushed and deployed (2026-11-29); parity passed in CI; **`ci` failed at `test:e2e`**, so not complete** | `f09ccb6`, pushed | Parity 408,000 of 408,000 per language, locally; full local gate | CI failure (see "Push of Phase 5B"); then green `ci` |
+| 5B | **Complete 2026-11-29** (portable source generation; limits recorded) | `7d646d9` (code `f09ccb6`), pushed | `ci` and `secret-scan` green, parity in CI, hosted GET checks; see "Phase 5B close-out" | None for 5B; tab not operated on the deployment; G3 still not passed |
 | 6 | Not started | — | — | — |
 | 7 | Not started | — | — | — |
+
+## Phase 5B close-out (2026-11-29, owner-requested). Supersedes "CI failed", "not complete" and "Pending" below
+- **Owner approval:** "Both pushes": the test fix, then, only if CI and the live checks passed, this records-only update.
+- **Fix pushed:** `f09ccb6..7d646d9`, after `secrets:test` 16/16, clean tree and history scans, the remote check and the pre-push hook.
+- **GitHub on `7d646d9`:** `secret-scan` run 46251737728 and `ci` run 46251737735 succeeded. Every `ci` step succeeded, none skipped: install, `lint`, `typecheck`, unit, integration, `test:parity` (18 s), `build`, `verify:client`, `verify:trace`, Chromium install, `test:e2e` (265 s), `audit --prod`. Step results only were read, so **CI's test counts and toolchain versions are not recorded**; the counts and versions below are local. The parity step fails if a toolchain is missing.
+- **Deployments:** both Vercel commit statuses report success.
+- **Hosted while paused** (GET only; no cookie, credential or page script; no session, challenge, run, paid or model request): 16/16 general checks, including web health `200` paused, target `200` and the 30 markers in 13 referenced assets; 9/9 checks that the served landing page and run-page scripts hold the Phase 5B content.
+- **Not shown hosted:** the Generated code tab was **not operated** on the deployment. It needs a finished run, and none can be made while runs are paused. Its behaviour rests on local and CI **test doubles**. This is no hosted execution evidence: **G3 is not passed**.
+- **Completion gate:** met on that evidence, with the limits under "Phase 5B" (parity covers 102 synthetic models; Python 3.10 not run; one TypeScript version locally; accessibility checked automatically in Chromium only; the ZIP not opened in a desktop archive tool).
+- **Still open:** the intermittent `adapter-lifecycle.test.ts` failure and the one hung browser cleanup (green runs do not resolve them); the pop-up needs LegacyMart's `RULEZERO_PUBLIC_ORIGIN` (owner-reported unset; not read or changed); all listed release blockers.
+- The push of these records starts one more `ci` run and deployment of unchanged code; its result is not recorded here.
+- `RUNS_PAUSED` was not changed. Phase 6 has not been started.
 
 ## Push of Phase 5B (2026-11-29, owner-approved "Yes, push it"). **CI failed; Phase 5B not complete.** Supersedes "not pushed" and "Pending" below
 - `ef5e17d..f09ccb6`, after `secrets:test` 16/16, clean tree and history scans, the remote check and the pre-push hook.
@@ -1233,7 +1245,7 @@ Node 26.13.1 (`engines` 26.x; Vercel docs list 26.x as available and default, ch
 5. Gateway: exact aliases via `/models`, approved tiny smoke, usage/`max_tokens` behaviour, verified rates or approved call caps, remaining balance and key expiry.
 
 ## Next action
-**Phase 5B is pushed and deployed, but `ci` is red (see "Push of Phase 5B").** The cause was a fault in one new UI test; the fix passes the local gate and is committed, not pushed. Next: owner approval to push, then a green `ci`. **G3 is not passed**; `RUNS_PAUSED` stays true. Do not start Phase 6 until the owner asks. This supersedes the notes below, which are history.
+**Phases 5 and 5B are complete (see their close-outs); G3 is not passed.** Phase 6 may start when the owner asks, preferably in a new session; P6.0 and P6.0b block release. Open before judging: the intermittent browser failure, the pop-up setting, and no hosted check of anything that needs page script, the Generated code tab included. `RUNS_PAUSED` stays true. This supersedes the notes below, which are history.
 
 *Before the push:* **Phase 5 is built, checked locally and committed locally (see "Phase 5"); it is not pushed.** Pushing (which deploys both apps) and any hosted check each need separate owner approval. `RUNS_PAUSED` stays true. Do not start Phase 6 until the owner asks. This supersedes the notes below, which are history.
 

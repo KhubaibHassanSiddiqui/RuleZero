@@ -52,8 +52,8 @@ Read CLAUDE.md and PROMPT.md. Only check tasks with actual evidence. G0–G5 in 
   - Evidence (local): unit tests (`codegen.test.ts`, 46) and strict parity, 408,000 of 408,000 reference prices per language (IMPLEMENTATION_STATUS.md "Phase 5B"). Python 3.10 not run.
 - [x] P5B.2 Generated code tab, copy, single and ZIP downloads, honest verification states.
   - Evidence (local test doubles only): 11 UI tests and screenshots at 1440, 1024 and 390 px.
-- [ ] P5B.3 Parity and the gate green in CI on the pushed commit; unpaid hosted checks.
-  - Pushed as `f09ccb6`: parity passed in CI, `ci` failed at `test:e2e` on a fault in one new UI test (key expiry); fixed locally, not yet in CI. GET-only hosted checks passed (IMPLEMENTATION_STATUS.md "Push of Phase 5B").
+- [x] P5B.3 Parity and the gate green in CI on the pushed commit; unpaid hosted checks.
+  - Evidence: `ci` run 46251737735 green on `7d646d9`, every step including `test:parity`; first run on `f09ccb6` failed on a fault in one new UI test, since fixed. GET-only hosted checks passed; the tab was not operated on the deployment (IMPLEMENTATION_STATUS.md "Phase 5B close-out").
 
 ## Phase 6 — release hardening (3h)
 - [ ] P6.0 **Blocking:** remove the Phase 0 diagnostic routes, their token gate and dependent tests; delete `SPIKE_TOKEN` from Vercel. No release while `apps/web/app/api/spike/` exists.
