@@ -263,7 +263,7 @@
               "format": "uuid"
             },
             "model": {
-              "$ref": "rule-model.schema.json"
+              "$ref": "any-model.schema.json"
             },
             "matches": {
               "type": "integer",
@@ -402,7 +402,7 @@
               "pattern": "^[a-f0-9]{64}$"
             },
             "model": {
-              "$ref": "rule-model.schema.json"
+              "$ref": "any-model.schema.json"
             }
           },
           "required": [

@@ -92,7 +92,7 @@ const KNOWN_NAMES: ReadonlySet<string> = new Set(
   (
     'role action purpose args mapping amountCents membership region weekend actionId outputId inputs ' +
     'candidates model evidenceIds limitations reason schemaVersion discountRules surchargeRules ' +
-    'discountCapBps id when field op value discountBps surchargeCents'
+    'discountCapBps id when field op value discountBps surchargeCents charges adjustments amountMinor perUnitOf bps'
   ).split(' '),
 );
 const MAX_ISSUES = 8;
@@ -162,6 +162,8 @@ export function parseDecision<R extends AgentRole>(
   role: R,
   text: string,
   aliases: ReadonlyMap<string, string>,
+  /** Another rule language's reply schemas. The envelope, roles and actions stay these. */
+  replySchemas: Readonly<Record<AgentRole, Readonly<Record<string, z.ZodType>>>> = DECISION_SCHEMAS,
 ): ParsedDecision<R> {
   const reject = (code: DecisionRejection): ParsedDecision<R> => ({ ok: false, code });
   const value = readObject(text);
@@ -176,7 +178,7 @@ export function parseDecision<R extends AgentRole>(
     return reject(elsewhere ? 'ACTION_NOT_PERMITTED' : 'UNKNOWN_ACTION');
   }
   if (action === 'propose_models' && !resolveEvidence(value, aliases)) return reject('UNKNOWN_REFERENCE');
-  const schemas = DECISION_SCHEMAS[role] as Record<string, z.ZodType>;
+  const schemas = replySchemas[role];
   const parsed = schemas[action]?.safeParse(value);
   if (parsed?.success) return { ok: true, decision: parsed.data as Decision<R> };
   return { ok: false, code: 'SCHEMA_INVALID', issues: parsed ? safeIssues(parsed.error) : [] };

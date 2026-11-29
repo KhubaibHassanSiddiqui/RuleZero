@@ -162,7 +162,7 @@
     "frozenModel": {
       "anyOf": [
         {
-          "$ref": "rule-model.schema.json"
+          "$ref": "any-model.schema.json"
         },
         {
           "type": "null"

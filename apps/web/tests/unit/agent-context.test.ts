@@ -320,6 +320,10 @@ describe('what a model is told', () => {
       expect(readFileSync(file, 'utf8')).not.toMatch(
         /legacymart|cart amount|calculate quote|final price|weekend order|\/challenge|data-result|goldDiscountBps|bulkThreshold|fixtures\//i,
       );
+      // The same for a registered application: its identity and its values live in the registry only.
+      expect(readFileSync(file, 'utf8'), file).not.toMatch(
+        /package.?calculator|package_shipping|devthompsxn|lagos|ibadan|abeokuta/i,
+      );
     }
   });
 

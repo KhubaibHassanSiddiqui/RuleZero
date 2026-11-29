@@ -8,7 +8,17 @@ import 'server-only';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { openPaidRun } from '../../application/budgeted-model';
-import { compareRun } from '../../application/compare-run';
+import { compareQuoteRun, compareRun, type CompareResult } from '../../application/compare-run';
+import type { QuoteBrowser } from '../../application/quote-run';
+import { pricingInput } from '../../../shared/contract/any-domain';
+import { inputSchemaFor } from '../../../shared/contract/quote-model';
+import {
+  REGISTERED_TARGETS,
+  registeredTargetAt,
+  registeredTargetRef,
+  registeredUrl,
+  type RegisteredTarget,
+} from '../../config/registered-targets';
 import { endingFor } from '../../application/endings';
 import { executeRun } from '../../application/execute-run';
 import { buildExport } from '../../application/export-run';
@@ -43,6 +53,8 @@ export interface ApiDependencies {
   storage(env: WebEnv): ScriptRunner;
   model(env: WebEnv, permits: PermitRedeemer): ModelPort;
   browser(target: TargetRef, phase: ObservationPhase): BrowserPort;
+  /** A session over a registered application. */
+  quoteBrowser(entry: RegisteredTarget, hosted: boolean, phase: ObservationPhase): QuoteBrowser;
   fetch: typeof globalThis.fetch;
   now(): number;
   log(line: string): void;
@@ -101,6 +113,12 @@ export const ADDRESS_RULES = {
 /** The invocation of a comparison is short: its lease outlives the route's `maxDuration`. */
 export const COMPARE_TIMEOUT_MS = 45_000;
 export const COMPARE_LEASE_MS = 90_000;
+
+/** Exactly LegacyMart's input or exactly a registered application's: anything else is refused first. */
+const compareBodySchema = z.union([
+  experimentInputSchema,
+  ...REGISTERED_TARGETS.map((entry) => inputSchemaFor(entry.domain)),
+]);
 
 const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
 const UNAVAILABLE_TARGET = 'The challenge is not available. Its link may have expired.';
@@ -169,8 +187,12 @@ async function addressLimited(context: Context, request: Request, rule: RateRule
   return address === null ? null : limited(context, address, rule);
 }
 
-const publicUrl = (context: Context) => redactedTargetUrl(context.env.TARGET_PUBLIC_ORIGIN);
-const snapshotOf = (context: Context, run: StoredRun) => toSnapshot(run, publicUrl(context));
+/** A registered application's address is public; a LegacyMart link holds a token and is redacted. */
+const publicUrl = (context: Context, run: StoredRun) => {
+  const entry = registeredTargetAt(run.targetUrl);
+  return entry ? registeredUrl(entry) : redactedTargetUrl(context.env.TARGET_PUBLIC_ORIGIN);
+};
+const snapshotOf = (context: Context, run: StoredRun) => toSnapshot(run, publicUrl(context, run));
 const nowIso = (context: Context) => new Date(context.dependencies.now()).toISOString();
 
 /** The run as it stands, after ending it if its invocation is gone. */
@@ -247,11 +269,13 @@ export function handleCreateRun(source: EnvSource, dependencies: ApiDependencies
     const { targetUrl, mode } = mutation.body;
     // The API fallback is not built, whatever the configuration says.
     if (!UUID.test(idempotencyKey) || mode !== 'ui') return failure('INVALID_INPUT');
-    try {
-      bindLegacyMartTarget(targetUrl, context.env.TARGET_PUBLIC_ORIGIN, context.hosted);
-    } catch (error) {
-      if (!(error instanceof BrowserFailure)) throw error;
-      return failure('INVALID_INPUT', { message: 'The challenge link is not an accepted target.' });
+    if (!registeredTargetAt(targetUrl)) {
+      try {
+        bindLegacyMartTarget(targetUrl, context.env.TARGET_PUBLIC_ORIGIN, context.hosted);
+      } catch (error) {
+        if (!(error instanceof BrowserFailure)) throw error;
+        return failure('INVALID_INPUT', { message: 'The challenge link is not an accepted target.' });
+      }
     }
     const crowded = await addressLimited(context, request, ADDRESS_RULES.create);
     if (crowded) return crowded;
@@ -356,9 +380,12 @@ export function handleExecute(source: EnvSource, dependencies: ApiDependencies) 
     const built = paidPolicy(context.env);
     if (!built.ok || built.policy.durationMs <= DEFAULT_RUN_LIMITS.verificationReserveMs) return failure('NOT_READY');
     const { policy } = built;
+    const entry = registeredTargetAt(run.targetUrl);
     let target: TargetRef;
     try {
-      target = bindLegacyMartTarget(run.targetUrl, context.env.TARGET_PUBLIC_ORIGIN, context.hosted);
+      target = entry
+        ? registeredTargetRef(entry, context.hosted)
+        : bindLegacyMartTarget(run.targetUrl, context.env.TARGET_PUBLIC_ORIGIN, context.hosted);
     } catch (error) {
       if (!(error instanceof BrowserFailure)) throw error;
       return failure('NOT_READY');
@@ -405,6 +432,16 @@ export function handleExecute(source: EnvSource, dependencies: ApiDependencies) 
       ownerHash,
       model: opened.run,
       createBrowser: (phase) => dependencies.browser(target, phase),
+      ...(entry
+        ? {
+            quote: {
+              domain: entry.domain,
+              labels: entry.labels,
+              disclosures: entry.disclosures,
+              createBrowser: (phase: ObservationPhase) => dependencies.quoteBrowser(entry, context.hosted, phase),
+            },
+          }
+        : {}),
       targetLimits: {
         budgetPhase: policy.phase,
         runAttempts: limits.targetAttempts,
@@ -418,7 +455,8 @@ export function handleExecute(source: EnvSource, dependencies: ApiDependencies) 
         maxRounds: limits.refinementRounds,
       },
       holdoutSeed: () => randomBytes(32).toString('hex'),
-      secrets: [challengeToken(target), ...serverSecrets(context.env)],
+      // A registered application's address holds no token.
+      secrets: [...(entry ? [] : [challengeToken(target)]), ...serverSecrets(context.env)],
       now: () => dependencies.now(),
       ...(dependencies.watchIntervalMs === undefined ? {} : { watchIntervalMs: dependencies.watchIntervalMs }),
     });
@@ -515,7 +553,7 @@ export function handleCompare(source: EnvSource, dependencies: ApiDependencies) 
   return async (request: Request, runId: string): Promise<Response> => {
     const context = contextOf(source, dependencies);
     if (context instanceof Response) return context;
-    const mutation = await readMutation(context, request, experimentInputSchema);
+    const mutation = await readMutation(context, request, compareBodySchema);
     if (!mutation.ok) return mutation.response;
     const ownerHash = ownerOf(context, request);
     if (ownerHash === null || !UUID.test(runId)) return failure('NOT_FOUND');
@@ -525,19 +563,13 @@ export function handleCompare(source: EnvSource, dependencies: ApiDependencies) 
     if (found.outcome !== 'OK') return failure(found.outcome);
     if (context.env.RUNS_PAUSED) return failure('NOT_READY');
     const { run } = found.value;
-    let target: TargetRef;
-    try {
-      target = bindLegacyMartTarget(run.targetUrl, context.env.TARGET_PUBLIC_ORIGIN, context.hosted);
-    } catch (error) {
-      if (!(error instanceof BrowserFailure)) throw error;
-      return failure('NOT_READY');
-    }
-    const result = await compareRun({
+    const entry = registeredTargetAt(run.targetUrl);
+    const checked = (entry ? inputSchemaFor(entry.domain) : experimentInputSchema).safeParse(mutation.body);
+    if (!checked.success) return failure('INVALID_INPUT');
+    const shared = {
       repository: context.repository,
       run,
       ownerHash,
-      input: mutation.body,
-      createBrowser: () => dependencies.browser(target, 'MANUAL'),
       limits: {
         maxManual: run.limits?.manualComparisons ?? context.env.MAX_MANUAL_COMPARES,
         globalAttempts: context.env.GLOBAL_MAX_TARGET_ATTEMPTS,
@@ -545,7 +577,29 @@ export function handleCompare(source: EnvSource, dependencies: ApiDependencies) 
       },
       signal: AbortSignal.timeout(COMPARE_TIMEOUT_MS),
       now: () => dependencies.now(),
-    });
+    };
+    let result: CompareResult;
+    if (entry) {
+      result = await compareQuoteRun({
+        ...shared,
+        domain: entry.domain,
+        input: checked.data,
+        createBrowser: () => dependencies.quoteBrowser(entry, context.hosted, 'MANUAL'),
+      });
+    } else {
+      let target: TargetRef;
+      try {
+        target = bindLegacyMartTarget(run.targetUrl, context.env.TARGET_PUBLIC_ORIGIN, context.hosted);
+      } catch (error) {
+        if (!(error instanceof BrowserFailure)) throw error;
+        return failure('NOT_READY');
+      }
+      result = await compareRun({
+        ...shared,
+        input: pricingInput(checked.data),
+        createBrowser: () => dependencies.browser(target, 'MANUAL'),
+      });
+    }
     if (result.outcome === 'COMPARED') {
       const { actualCents, predictedCents, match, observationId, differenceCents } = result;
       return reply({ actualCents, predictedCents, match, observationId, differenceCents });
@@ -588,10 +642,11 @@ export function handleExport(source: EnvSource, dependencies: ApiDependencies) {
     if (!isTerminalStatus(run.status)) {
       return failure('CONFLICT', { message: 'The run has not finished.' });
     }
-    const document = buildExport(found.value, publicUrl(context), dependencies.now());
+    const entry = registeredTargetAt(run.targetUrl);
+    const document = buildExport(found.value, publicUrl(context, run), dependencies.now(), entry?.domain);
     const body = JSON.stringify(document);
     // A last guard: nothing is known to put these into stored evidence.
-    const token = run.targetUrl.split('/').at(-1) ?? '';
+    const token = entry ? '' : (run.targetUrl.split('/').at(-1) ?? '');
     if (Buffer.byteLength(body, 'utf8') > MAX_EXPORT_BYTES || holdsSecret(body, [token, ...serverSecrets(context.env)])) {
       dependencies.log(JSON.stringify({ event: 'export_refused' }));
       return failure('INTERNAL');

@@ -1,8 +1,17 @@
 import type { RunExport } from '../../../shared/contract/export';
-import type { RuleModel } from '../../../shared/contract/rule-model';
+import { isQuoteModel, type AnyModel } from '../../../shared/contract/any-domain';
+import { listingAt, type TargetListing } from '../../../shared/target-catalog';
+import { inputLine, moneyLike, priceText } from '../../run/presentation';
 import type { RunSnapshot } from '../../../shared/contract/snapshot';
-import { formatCents, shortId } from '../../format';
-import { describeModel, EVALUATION_ORDER, modelJson, type RuleLine } from '../../run/rules-text';
+import { shortId } from '../../format';
+import {
+  describeModel,
+  describeQuoteModel,
+  EVALUATION_ORDER,
+  modelJson,
+  QUOTE_EVALUATION_ORDER,
+  type RuleLine,
+} from '../../run/rules-text';
 import { isTerminal } from '../../run/status';
 import type { CandidateView, CounterexampleView, EvidenceRow } from '../../run/view-model';
 import { Chip, CopyButton, Empty, Notice, TableRegion } from '../common';
@@ -30,8 +39,11 @@ function RuleLines({ title, lines }: Readonly<{ title: string; lines: readonly R
 }
 
 /** The sentences and the JSON they were made from, side by side where there is room. */
-export function Rules({ model, name }: Readonly<{ model: RuleModel; name: string }>) {
-  const described = describeModel(model);
+export function Rules({
+  model,
+  name,
+  listing,
+}: Readonly<{ model: AnyModel; name: string; listing?: TargetListing | undefined }>) {
   const json = modelJson(model);
   return (
     <div className="rule-view">
@@ -41,13 +53,22 @@ export function Rules({ model, name }: Readonly<{ model: RuleModel; name: string
             Inferred from behavior, not observed code
           </Chip>
         </p>
-        <RuleLines title="Discount rules" lines={described.discounts} />
-        <RuleLines title="Surcharge rules" lines={described.surcharges} />
-        <p>{described.cap}</p>
+        {isQuoteModel(model) ? (
+          <>
+            <RuleLines title="Charges" lines={describeQuoteModel(model, listing).charges} />
+            <RuleLines title="Percentage adjustments" lines={describeQuoteModel(model, listing).adjustments} />
+          </>
+        ) : (
+          <>
+            <RuleLines title="Discount rules" lines={describeModel(model).discounts} />
+            <RuleLines title="Surcharge rules" lines={describeModel(model).surcharges} />
+            <p>{describeModel(model).cap}</p>
+          </>
+        )}
         <details>
           <summary>How these rules are applied</summary>
           <ol>
-            {EVALUATION_ORDER.map((step) => (
+            {(isQuoteModel(model) ? QUOTE_EVALUATION_ORDER : EVALUATION_ORDER).map((step) => (
               <li key={step}>{step}</li>
             ))}
           </ol>
@@ -75,17 +96,14 @@ function Counterexample({
     <li className="counterexample">
       <p>
         {row ? (
-          <span className="mono">
-            {formatCents(row.input.amountCents)} · {row.input.membership} · {row.input.region} ·{' '}
-            {row.input.weekend ? 'weekend' : 'weekday'}
-          </span>
+          <span className="mono">{inputLine(row.input)}</span>
         ) : (
           <span className="muted">The input is not among the records read.</span>
         )}
       </p>
       <p>
-        Predicted <strong>{formatCents(entry.predictedCents)}</strong> · the target showed{' '}
-        <strong>{formatCents(entry.actualCents)}</strong>
+        Predicted <strong>{moneyLike(row?.input)(entry.predictedCents)}</strong> · the target showed{' '}
+        <strong>{moneyLike(row?.input)(entry.actualCents)}</strong>
       </p>
       <p className="muted">
         Evidence <code>{shortId(entry.observationId)}</code>
@@ -161,7 +179,7 @@ export function Models({
               ) : null}
             </dl>
             {report?.frozen?.statement ? <Notice tone="info" title={report.frozen.statement} /> : null}
-            <Rules model={frozen} name="the frozen model" />
+            <Rules model={frozen} name="the frozen model" listing={listingAt(snapshot.targetUrl)} />
           </>
         ) : (
           <Empty title={finished ? 'No model was frozen' : 'No model is frozen yet'} />
@@ -205,7 +223,7 @@ export function Models({
                         {candidate.score ? `${candidate.score.matches} of ${candidate.score.total}` : 'not recorded'}
                       </td>
                       <td className="number">
-                        {candidate.score ? formatCents(candidate.score.totalResidualCents) : 'not recorded'}
+                        {candidate.score ? moneyLike(rows[0]?.input)(candidate.score.totalResidualCents) : 'not recorded'}
                       </td>
                       <td className="number">{candidate.score?.complexity ?? 'not recorded'}</td>
                       <td className="number">{candidate.score?.evidenceIds.length ?? 'not recorded'}</td>
@@ -225,7 +243,7 @@ export function Models({
                 <CandidateBadges candidate={candidate} finished={finished} />
                 <details open={candidate.frozen && !frozen}>
                   <summary>Rules and JSON</summary>
-                  <Rules model={candidate.model} name={candidate.name} />
+                  <Rules model={candidate.model} name={candidate.name} listing={listingAt(snapshot.targetUrl)} />
                 </details>
                 {candidate.score && candidate.score.evidenceIds.length > 0 ? (
                   <details>
@@ -238,8 +256,8 @@ export function Models({
                             <code>{shortId(id)}</code>{' '}
                             {row ? (
                               <span className="mono">
-                                {formatCents(row.input.amountCents)} · {row.input.membership} · {row.input.region} →{' '}
-                                {row.actualCents === null ? 'no price' : formatCents(row.actualCents)}
+                                {inputLine(row.input)} →{' '}
+                                {row.actualCents === null ? 'no price' : priceText(row.actualCents, row.input)}
                               </span>
                             ) : (
                               <span className="muted">record not read</span>

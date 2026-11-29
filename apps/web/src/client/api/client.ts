@@ -3,7 +3,7 @@
 // that never arrived, because only the first says that nothing happened.
 import { z } from 'zod';
 import { runEventSchema } from '../../shared/contract/events';
-import type { ExperimentInput } from '../../shared/contract/experiment-input';
+import type { AnyInput } from '../../shared/contract/any-domain';
 import { runExportSchema } from '../../shared/contract/export';
 import { runSnapshotSchema, type RunSnapshot } from '../../shared/contract/snapshot';
 import { dateTimeSchema, uuidSchema } from '../../shared/contract/wire';
@@ -216,7 +216,7 @@ export function createApiClient(options: ApiClientOptions = {}) {
     cancel: (runId: string) =>
       request(`${run(runId)}/cancel`, { ...post({}), signal: withDeadline(MUTATION_TIMEOUT_MS) }, 202, statusSchema),
 
-    compare: (runId: string, input: ExperimentInput) =>
+    compare: (runId: string, input: AnyInput) =>
       request(
         `${run(runId)}/compare`,
         { ...post(input), signal: withDeadline(COMPARE_TIMEOUT_MS) },

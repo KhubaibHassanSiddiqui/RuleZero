@@ -1,7 +1,6 @@
 // Makes one executing run durable. The orchestrator records into memory; each `checkpoint` writes
 // what is new in one fenced, atomic append. The first write that fails latches: the run is aborted
 // and every later checkpoint rejects, so nothing paid or submitted can follow unrecorded state.
-import { isSuccessful } from '../domain/experiment/observation';
 import type { UiSnapshot, WorkflowMapping } from '../domain/experiment/ui';
 import type { RunEvent, RunStatus, TerminalStatus } from '../domain/run/events';
 import type { AttemptInfo, CandidateInfo, HoldoutPlanInfo } from '../domain/run/export';
@@ -135,7 +134,7 @@ export function createRunJournal(options: RunJournalOptions) {
         patch.counterexampleCount = next.counterexamples;
       } else if (event.type === 'experiment_result') {
         const { observation } = event.payload;
-        if (observation.phase === 'TRAIN' && isSuccessful(observation)) {
+        if (observation.phase === 'TRAIN' && observation.status === 'OK') {
           next.validTraining += 1;
           patch.validTrainingObservations = next.validTraining;
         }

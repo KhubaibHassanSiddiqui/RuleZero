@@ -30,8 +30,10 @@ import {
   type ReadOutcome,
   type RunPatch,
   type RunRepository,
+  type StoredModel,
   type StoredRun,
 } from '../../ports/run-repository';
+import { quoteModelSchema } from '../../../shared/contract/quote-model';
 import type { ScriptRunner } from '../../ports/script-runner';
 import { MAX_EVENT_BYTES, MAX_EVENTS } from '../../application/run-events';
 import { admissionCall, ledgerKeys, leaseIdentity } from './run-ledger';
@@ -87,6 +89,15 @@ const listSchema = z.array(z.string());
 
 const count = z.coerce.number().int().min(0);
 
+/** Parsed again by the language it says it is in. Its domain was checked when it was proposed. */
+function storedModel(candidate: unknown): StoredModel {
+  const general = quoteModelSchema.safeParse(candidate);
+  if (general.success) return general.data;
+  const parsed = parseRuleModel(candidate);
+  if (!parsed.ok) throw new Error('stored model is invalid');
+  return parsed.model;
+}
+
 function storedRun(runId: string, flat: readonly string[], leaseHeld: boolean): StoredRun {
   const fields = new Map<string, string>();
   for (let index = 0; index + 1 < flat.length; index += 2) fields.set(flat[index] ?? '', flat[index + 1] ?? '');
@@ -98,8 +109,7 @@ function storedRun(runId: string, flat: readonly string[], leaseHeld: boolean): 
   const status = text('status');
   if (!isRunStatus(status)) throw new Error('unknown stored status');
   const model = fields.get('model');
-  const parsedModel = model === undefined ? null : parseRuleModel(JSON.parse(model));
-  if (parsedModel !== null && !parsedModel.ok) throw new Error('stored model is invalid');
+  const parsedModel = model === undefined ? null : storedModel(JSON.parse(model) as unknown);
   const errorCode = fields.get('errorCode');
   const endedAt = fields.get('endedAt');
   return {
@@ -120,7 +130,7 @@ function storedRun(runId: string, flat: readonly string[], leaseHeld: boolean): 
     candidateCount: count.parse(fields.get('candidateCount')),
     counterexampleCount: count.parse(fields.get('counterexampleCount')),
     usage: optional('usage', runUsageSchema) ?? NO_USAGE,
-    frozenModel: parsedModel === null ? null : parsedModel.model,
+    frozenModel: parsedModel,
     modelHash: fields.get('modelHash') || null,
     verification: optional('verification', verificationSummarySchema),
     limitations: optional('limitations', runSnapshotSchema.shape.limitations) ?? [],

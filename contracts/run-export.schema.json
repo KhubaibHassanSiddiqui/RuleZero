@@ -10,20 +10,7 @@
     "reportAvailable": { "type": "boolean" },
     "run": { "$ref": "run-snapshot.schema.json" },
     "domain": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "amountCents": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": { "min": { "const": 100 }, "max": { "const": 50000 }, "step": { "const": 100 } },
-          "required": ["min", "max", "step"]
-        },
-        "membership": { "const": ["standard", "gold"] },
-        "region": { "const": ["domestic", "international"] },
-        "weekend": { "const": [false, true] }
-      },
-      "required": ["amountCents", "membership", "region", "weekend"]
+      "anyOf": [{ "$ref": "quote-domain.schema.json" }, { "$ref": "#/$defs/pricingDomain" }]
     },
     "limits": {
       "type": "object",
@@ -56,7 +43,7 @@
         "properties": {
           "candidateId": { "type": "string", "format": "uuid" },
           "modelHash": { "$ref": "#/$defs/hash" },
-          "model": { "$ref": "rule-model.schema.json" },
+          "model": { "$ref": "any-model.schema.json" },
           "round": { "$ref": "#/$defs/round" },
           "agentStatedLimitations": {
             "type": "array",
@@ -167,7 +154,7 @@
           "additionalProperties": false,
           "properties": {
             "modelHash": { "$ref": "#/$defs/hash" },
-            "model": { "$ref": "rule-model.schema.json" },
+            "model": { "$ref": "any-model.schema.json" },
             "candidateId": { "anyOf": [{ "type": "string", "format": "uuid" }, { "type": "null" }] },
             "trainingFit": { "anyOf": [{ "$ref": "#/$defs/fit" }, { "type": "null" }] },
             "challenged": { "type": ["boolean", "null"] },
@@ -221,7 +208,7 @@
                 "additionalProperties": false,
                 "properties": {
                   "observationId": { "type": "string", "format": "uuid" },
-                  "input": { "$ref": "experiment-input.schema.json" },
+                  "input": { "$ref": "any-input.schema.json" },
                   "predictedCents": { "$ref": "#/$defs/cents" },
                   "actualCents": { "$ref": "#/$defs/cents" },
                   "differenceCents": { "type": "integer", "minimum": -1000000, "maximum": 1000000 }
@@ -320,6 +307,22 @@
     "calls"
   ],
   "$defs": {
+    "pricingDomain": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "amountCents": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": { "min": { "const": 100 }, "max": { "const": 50000 }, "step": { "const": 100 } },
+          "required": ["min", "max", "step"]
+        },
+        "membership": { "const": ["standard", "gold"] },
+        "region": { "const": ["domestic", "international"] },
+        "weekend": { "const": [false, true] }
+      },
+      "required": ["amountCents", "membership", "region", "weekend"]
+    },
     "hash": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
     "round": { "type": "integer", "minimum": 0, "maximum": 3 },
     "count": { "type": "integer", "minimum": 0, "maximum": 100 },

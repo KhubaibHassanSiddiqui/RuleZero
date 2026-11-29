@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://rulezero.example/contracts/any-input.schema.json",
+  "anyOf": [
+    {
+      "$ref": "experiment-input.schema.json"
+    },
+    {
+      "$ref": "quote-input.schema.json"
+    }
+  ]
+}

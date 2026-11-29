@@ -1,10 +1,10 @@
 // What the workspace shows, derived from the persisted snapshot, events and export. Nothing here
 // invents a transition, evaluates a rule model or joins records except by an ID they carry.
 import type { EventPayload, RunEvent, RunStatus } from '../../shared/contract/events';
-import type { ExperimentInput } from '../../shared/contract/experiment-input';
+import type { AnyInput, AnyModel } from '../../shared/contract/any-domain';
+import { sortAmount } from './presentation';
 import type { RunExport } from '../../shared/contract/export';
-import type { Observation, ObservationPhase } from '../../shared/contract/observation';
-import type { RuleModel } from '../../shared/contract/rule-model';
+import type { AnyObservation, ObservationPhase } from '../../shared/contract/observation';
 import type { RunSnapshot } from '../../shared/contract/snapshot';
 import { LOW_MATCH_BELOW, type VerificationSummary } from '../../shared/contract/verification-summary';
 import { sameModel } from './rules-text';
@@ -97,7 +97,7 @@ export interface CandidateView {
   readonly candidateId: string;
   /** "Model A", "Model B"…, in the order they were first recorded. */
   readonly name: string;
-  readonly model: RuleModel;
+  readonly model: AnyModel;
   readonly score: Score | null;
   /** From the export, or from the stage in force when it was first scored; null when unknown. */
   readonly round: number | null;
@@ -124,7 +124,7 @@ const betterThan = (a: Score, b: Score): number =>
 
 export function candidatesOf(events: readonly RunEvent[], report: RunExport | null): CandidateView[] {
   interface Draft {
-    model: RuleModel;
+    model: AnyModel;
     score: Score | null;
     round: number | null;
     afterCounterexample: boolean;
@@ -204,7 +204,7 @@ export function candidatesOf(events: readonly RunEvent[], report: RunExport | nu
 
 /** A comparison made from this page. The reply does not state a duration or a timestamp. */
 export interface PageComparison {
-  readonly input: ExperimentInput;
+  readonly input: AnyInput;
   readonly outcome:
     | {
         readonly ok: true;
@@ -223,7 +223,7 @@ export interface EvidenceRow {
   readonly seq: number | null;
   readonly timestamp: string | null;
   readonly phase: ObservationPhase;
-  readonly input: ExperimentInput;
+  readonly input: AnyInput;
   readonly status: 'OK' | 'ERROR';
   readonly actualCents: number | null;
   readonly errorCode: string | null;
@@ -238,7 +238,7 @@ export interface EvidenceRow {
   readonly differenceCents: number | null;
 }
 
-const baseRow = (observation: Observation, seq: number | null): EvidenceRow => ({
+const baseRow = (observation: AnyObservation, seq: number | null): EvidenceRow => ({
   id: observation.id,
   seq,
   timestamp: observation.timestamp,
@@ -357,7 +357,7 @@ export function sortRows(rows: readonly EvidenceRow[], sort: Sort): EvidenceRow[
       case 'order':
         return index;
       case 'amount':
-        return row.input.amountCents;
+        return sortAmount(row.input);
       case 'result':
         return row.actualCents;
       case 'duration':

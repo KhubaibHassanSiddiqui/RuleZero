@@ -2,6 +2,7 @@
 // Chromium. Model replies are scripted; the browser, the observed prices, the evaluator, the
 // ledger scripts (emulated Redis), the freeze and the holdout are the real ones. This is offline
 // evidence only and says nothing about how a real model behaves (G2).
+import { pricingInput } from '../../src/shared/contract/any-domain';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { inputFingerprint } from '../../src/server/domain/pricing/experiment-input';
 import { predictCents } from '../../src/server/domain/pricing/evaluate';
@@ -77,15 +78,15 @@ describe('falsify and revise on a real UI', () => {
       event.type === 'experiment_result' ? [event.payload.observation] : [],
     );
     const trained = new Set(
-      observations.filter((o) => o.phase === 'TRAIN').map((o) => inputFingerprint(o.input)),
+      observations.filter((o) => o.phase === 'TRAIN').map((o) => inputFingerprint(pricingInput(o.input))),
     );
     const held = observations.filter((o) => o.phase === 'HOLDOUT');
     expect(held).toHaveLength(30);
-    expect(held.filter((o) => trained.has(inputFingerprint(o.input)))).toEqual([]);
+    expect(held.filter((o) => trained.has(inputFingerprint(pricingInput(o.input))))).toEqual([]);
     // The holdout prices really came from the target and match the frozen model's own arithmetic.
     const parsed = parseRuleModel(report.frozen?.model);
     if (!parsed.ok) throw new Error('invalid frozen model');
-    expect(held.every((o) => o.status === 'OK' && predictCents(parsed.model, o.input) === o.actualCents)).toBe(true);
+    expect(held.every((o) => o.status === 'OK' && predictCents(parsed.model, pricingInput(o.input)) === o.actualCents)).toBe(true);
     expect(form.submitted).toHaveLength(report.attempts.total);
     expect(report.attempts.total).toBe(report.attempts.training + 30);
 

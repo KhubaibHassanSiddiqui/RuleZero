@@ -11,6 +11,7 @@ import { HANDOFF_PATH, openHandoff } from '../handoff/popup';
 import type { HeldChallenge, LaunchResult } from '../launch/launch-store';
 import type { RecentRun } from '../storage';
 import { checkChallengeLink } from '../target-link';
+import { listingUrl, TARGET_CATALOG } from '../../shared/target-catalog';
 import { Chip, ExternalLink, Notice, Problem } from './common';
 import { useHealth, useHydrated, useLaunch, type Health } from './hooks';
 import { launch, memory } from './runtime';
@@ -313,6 +314,50 @@ export function LaunchPanel({ targetOrigin }: Readonly<{ targetOrigin: string | 
           )}
         </article>
       </div>
+
+      <section aria-labelledby="independent-heading" className="independent">
+        <h3 id="independent-heading">Independently developed application</h3>
+        <p className="muted">
+          Built and hosted by other people. RuleZero is told how to operate each form and which inputs are legal, not how
+          it prices anything. The list is fixed: RuleZero does not work with arbitrary websites.
+        </p>
+        <div className="entry-grid">
+          {TARGET_CATALOG.map((listing) => (
+            <article key={listing.id} className="entry" aria-labelledby={`target-${listing.id}`}>
+              <h4 id={`target-${listing.id}`}>{listing.name}</h4>
+              <p>
+                <strong>{listing.businessDomain}.</strong> {listing.description}
+              </p>
+              <p className="muted">
+                Independently developed by {listing.author}, {listing.license} licence.{' '}
+                <ExternalLink href={listing.sourceUrl}>Source</ExternalLink>{' '}
+                <ExternalLink href={listingUrl(listing)}>Open the application</ExternalLink>
+              </p>
+              <details>
+                <summary>What this discovery covers</summary>
+                <ul>
+                  {listing.disclosures.map((line) => (
+                    <li key={line}>{line}</li>
+                  ))}
+                  <li>Source code generation is not available for this application yet.</li>
+                </ul>
+              </details>
+              <button
+                type="button"
+                className="button"
+                disabled={cannotStart}
+                onClick={() =>
+                  void go(() =>
+                    launch.startWithChallenge({ url: listingUrl(listing), expiresAt: null, source: 'registered' }),
+                  )
+                }
+              >
+                Start Discovery on {listing.name}
+              </button>
+            </article>
+          ))}
+        </div>
+      </section>
 
       {targetOrigin === null ? null : (
         <details

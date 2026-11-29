@@ -6,6 +6,9 @@ import { uiSnapshotSchema, type UiSnapshot } from '../domain/experiment/ui';
 import type { ManualComparison } from '../domain/run/export';
 import { predictCents } from '../domain/pricing/evaluate';
 import type { ExperimentInput } from '../domain/pricing/experiment-input';
+import { parseQuoteModel, type QuoteDomain, type QuoteInput } from '../../shared/contract/quote-model';
+import { predictMinor, QuoteOutOfRangeError } from '../domain/quote/quote';
+import { toWire, type QuoteBrowser } from './quote-run';
 import type { BrowserPort } from '../ports/browser';
 import type { CompareBegin, CompareLimits, RunRepository, StoredRun } from '../ports/run-repository';
 
@@ -43,7 +46,9 @@ export async function compareRun(options: {
   let failure: FailureCode | null = null;
   try {
     const { frozenModel, uiSnapshot, mapping } = run;
-    if (!frozenModel || !uiSnapshot || !mapping) throw new BrowserFailure('NOT_CONFIGURED', 'stored-form');
+    if (frozenModel?.schemaVersion !== 1 || !uiSnapshot || !mapping) {
+      throw new BrowserFailure('NOT_CONFIGURED', 'stored-form');
+    }
     const predictedCents = predictCents(frozenModel, input);
     const browser = options.createBrowser();
     try {
@@ -72,8 +77,19 @@ export async function compareRun(options: {
     failure = signal.aborted ? abortCode(signal) : error.code;
   }
 
+  return recordComparison(repository, run.runId, begun.identity, row, failure, now);
+}
+
+async function recordComparison(
+  repository: RunRepository,
+  runId: string,
+  identity: string,
+  row: ManualComparison | null,
+  failure: FailureCode | null,
+  now: () => number,
+): Promise<CompareResult> {
   // Frees the browser lock. A result that could not be recorded is not reported.
-  const ended = await repository.compareEnd(run.runId, begun.identity, row, new Date(now()).toISOString());
+  const ended = await repository.compareEnd(runId, identity, row, new Date(now()).toISOString());
   if (ended !== 'OK') return { outcome: 'REFUSED', refusal: 'STORAGE_UNAVAILABLE' };
   if (!row) return { outcome: 'TARGET_FAILED', code: failure ?? 'TARGET_UNSUPPORTED' };
   const { observation, predictedCents, differenceCents } = row;
@@ -88,6 +104,56 @@ export async function compareRun(options: {
     differenceCents,
     match: differenceCents === 0,
   };
+}
+
+/**
+ * One manual comparison for a registered application: a fresh session, the visible form, the frozen
+ * model and no language model. It spends the same quota and the same one charged submission.
+ */
+export async function compareQuoteRun(options: {
+  repository: RunRepository;
+  run: StoredRun;
+  ownerHash: string;
+  domain: QuoteDomain;
+  input: QuoteInput;
+  createBrowser: () => QuoteBrowser;
+  limits: CompareLimits;
+  signal: AbortSignal;
+  now: () => number;
+}): Promise<CompareResult> {
+  const { repository, run, input, domain, signal, now } = options;
+  const begun = await repository.compareBegin(run.runId, options.ownerHash, options.limits);
+  if (begun.outcome !== 'OK') return { outcome: 'REFUSED', refusal: begun.outcome };
+
+  let row: ManualComparison | null = null;
+  let failure: FailureCode | null = null;
+  try {
+    const frozen = run.frozenModel;
+    const model = frozen?.schemaVersion === 2 ? parseQuoteModel(frozen, domain) : null;
+    if (!model?.ok) throw new BrowserFailure('NOT_CONFIGURED', 'stored-model');
+    let predictedCents = 0;
+    try {
+      predictedCents = Math.min(1_000_000, predictMinor(model.model, domain, input));
+    } catch (error) {
+      if (!(error instanceof QuoteOutOfRangeError)) throw error;
+      throw new BrowserFailure('NOT_CONFIGURED', 'no-price');
+    }
+    const browser = options.createBrowser();
+    try {
+      const observation = toWire(await browser.execute(input, signal));
+      const differenceCents = observation.status === 'OK' ? predictedCents - observation.actualCents : null;
+      row = { observation, predictedCents, differenceCents, match: differenceCents === null ? null : differenceCents === 0 };
+    } finally {
+      await browser.close();
+    }
+  } catch (error) {
+    if (!(error instanceof BrowserFailure)) {
+      await repository.compareEnd(run.runId, begun.identity, null, new Date(now()).toISOString());
+      throw error;
+    }
+    failure = signal.aborted ? abortCode(signal) : error.code;
+  }
+  return recordComparison(repository, run.runId, begun.identity, row, failure, now);
 }
 
 const failureOf = (code: string | null): FailureCode =>

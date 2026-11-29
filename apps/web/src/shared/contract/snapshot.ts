@@ -1,7 +1,7 @@
 // Runtime forms of contracts/run-snapshot.schema.json and contracts/start-run.schema.json, and the
 // one thing the public API never states: gateway cost.
 import { z } from 'zod';
-import { ruleModelSchema } from './rule-model';
+import { anyModelSchema } from './any-domain';
 import { boundedText, dateTimeSchema, uuidSchema } from './wire';
 import { RUN_STATUSES } from './events';
 import { verificationSummarySchema } from './verification-summary';
@@ -51,7 +51,7 @@ export const runSnapshotSchema = z.strictObject({
   candidateCount: integer(0, 9),
   counterexampleCount: integer(0, 100),
   usage: runUsageSchema,
-  frozenModel: ruleModelSchema.nullable(),
+  frozenModel: anyModelSchema.nullable(),
   modelHash: z
     .string()
     .regex(/^[a-f0-9]{64}$/)

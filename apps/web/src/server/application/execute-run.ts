@@ -13,7 +13,9 @@ import type { ChargeOutcome, FinalizeOutcome, RunRepository, TargetLimits } from
 import type { AgentModel } from './budgeted-model';
 import { finalLimitations } from './endings';
 import { runInference, type RunLimits, type RunReport } from './orchestrator';
-import { createEventRecorder } from './run-events';
+import { createEventRecorder, type EventRecorder } from './run-events';
+import { runQuoteInference, type QuoteBrowser, type QuoteRunReport } from './quote-run';
+import type { QuoteDomain } from '../../shared/contract/quote-model';
 import { createRunJournal, DurabilityError, type RunJournal } from './run-journal';
 
 /** docs/06: how often a cancel is looked for while nothing else touches storage. */
@@ -27,6 +29,8 @@ export interface ExecuteRunOptions {
   /** The budgeted model of this admitted run. */
   readonly model: AgentModel;
   readonly createBrowser: (phase: ObservationPhase) => BrowserPort;
+  /** Present for a registered application, which runs in the general rule language. */
+  readonly quote?: QuoteExecution;
   readonly targetLimits: TargetLimits;
   readonly limits: Partial<RunLimits>;
   readonly holdoutSeed: () => string;
@@ -34,6 +38,14 @@ export interface ExecuteRunOptions {
   readonly secrets: readonly string[];
   readonly now?: () => number;
   readonly watchIntervalMs?: number;
+}
+
+export interface QuoteExecution {
+  readonly domain: QuoteDomain;
+  readonly labels: Readonly<Record<string, string>>;
+  /** What every result of this application states about itself. */
+  readonly disclosures: readonly string[];
+  readonly createBrowser: (phase: ObservationPhase) => QuoteBrowser;
 }
 
 export interface ExecuteResult {
@@ -52,32 +64,63 @@ const refusals: Partial<Record<ChargeOutcome, FailureCode>> = {
 };
 
 /** Every submission is preceded by durable state and its own atomic charge. */
-function durableBrowser(
+function durableSubmission<I, O>(
+  execute: (input: I, signal: AbortSignal) => Promise<O>,
+  journal: RunJournal,
+  options: ExecuteRunOptions,
+  cancel: () => void,
+): (input: I, signal: AbortSignal) => Promise<O> {
+  return async (input, signal) => {
+    await journal.checkpoint();
+    // An aborted session attempts nothing, so nothing is charged for it.
+    if (signal.aborted) return execute(input, signal);
+    const outcome = await options.repository.chargeTarget(options.lease, options.targetLimits);
+    if (outcome === 'OK') {
+      journal.touched();
+      return execute(input, signal);
+    }
+    const code = refusals[outcome];
+    if (code === undefined) throw journal.fail(outcome);
+    if (code === 'CANCELLED') cancel();
+    throw new BrowserFailure(code, 'target-budget');
+  };
+}
+
+const durableBrowser = (
   inner: BrowserPort,
   journal: RunJournal,
   options: ExecuteRunOptions,
   cancel: () => void,
-): BrowserPort {
-  return {
-    inspect: (signal) => inner.inspect(signal),
-    configure: (mapping) => inner.configure(mapping),
-    close: () => inner.close(),
-    async execute(input, signal) {
-      await journal.checkpoint();
-      // An aborted session attempts nothing, so nothing is charged for it.
-      if (signal.aborted) return inner.execute(input, signal);
-      const outcome = await options.repository.chargeTarget(options.lease, options.targetLimits);
-      if (outcome === 'OK') {
-        journal.touched();
-        return inner.execute(input, signal);
-      }
-      const code = refusals[outcome];
-      if (code === undefined) throw journal.fail(outcome);
-      if (code === 'CANCELLED') cancel();
-      throw new BrowserFailure(code, 'target-budget');
-    },
-  };
-}
+): BrowserPort => ({
+  inspect: (signal) => inner.inspect(signal),
+  configure: (mapping) => inner.configure(mapping),
+  close: () => inner.close(),
+  execute: durableSubmission((input, signal) => inner.execute(input, signal), journal, options, cancel),
+});
+
+const durableQuoteBrowser = (
+  inner: QuoteBrowser,
+  journal: RunJournal,
+  options: ExecuteRunOptions,
+  cancel: () => void,
+): QuoteBrowser => ({
+  inspect: (signal) => inner.inspect(signal),
+  close: () => inner.close(),
+  execute: durableSubmission((input, signal) => inner.execute(input, signal), journal, options, cancel),
+});
+
+const callOf = (dispatch: RunReport['dispatches'][number]) => ({
+  correlationId: dispatch.correlationId,
+  role: dispatch.role,
+  modelAlias: dispatch.alias,
+  durationMs: Math.min(180_000, dispatch.durationMs),
+  inputTokens: dispatch.usage.promptTokens,
+  outputTokens: dispatch.usage.completionTokens,
+  totalTokens: dispatch.usage.totalTokens,
+  outcome: dispatch.outcome,
+  rejection: dispatch.rejection?.slice(0, 80) ?? null,
+  repair: dispatch.repair,
+});
 
 function reportOf(report: RunReport | null): StoredReport {
   const frozen = report?.frozen ?? null;
@@ -114,19 +157,59 @@ function reportOf(report: RunReport | null): StoredReport {
       stopReason: verification.stopReason,
       lowMatch: verification.lowMatch,
     },
-    calls: (report?.dispatches ?? []).map((dispatch) => ({
-      correlationId: dispatch.correlationId,
-      role: dispatch.role,
-      modelAlias: dispatch.alias,
-      durationMs: Math.min(180_000, dispatch.durationMs),
-      inputTokens: dispatch.usage.promptTokens,
-      outputTokens: dispatch.usage.completionTokens,
-      totalTokens: dispatch.usage.totalTokens,
-      outcome: dispatch.outcome,
-      rejection: dispatch.rejection?.slice(0, 80) ?? null,
-      repair: dispatch.repair,
-    })),
+    calls: (report?.dispatches ?? []).map(callOf),
   });
+}
+
+/** The stored report of a general-language run, in the same shape as the first language's. */
+function quoteReportOf(report: QuoteRunReport | null): StoredReport {
+  const frozen = report?.frozen ?? null;
+  const verification = report?.verification ?? null;
+  const idOf = (hash: string) => report?.candidates.find((entry) => entry.modelHash === hash)?.candidateId ?? null;
+  const price = (value: number | null) => Math.min(1_000_000, value ?? 0);
+  return runReportSchema.parse({
+    rankings: [],
+    challenges: [],
+    revisions: [],
+    frozen: frozen && {
+      modelHash: frozen.modelHash,
+      model: frozen.model,
+      candidateId: idOf(frozen.modelHash),
+      trainingFit: { matches: frozen.matches, total: frozen.total },
+      challenged: (report?.challenges ?? []).some((entry) => entry.freshProbes > 0),
+      statement:
+        frozen.matches < frozen.total
+          ? `Best available model; it matches ${frozen.matches} of ${frozen.total} training observations.`
+          : 'No unexplained training observation remains. That is not proof that the model is correct.',
+    },
+    verification: verification && {
+      summary: verification.summary,
+      seed: verification.seed,
+      distribution: verification.distribution,
+      planned: verification.planned,
+      missing: verification.planned - verification.attempted,
+      submissions: verification.attempted,
+      differences: verification.differences.map(({ observationId, input, predicted, actual }) => ({
+        observationId,
+        input,
+        predictedCents: price(predicted),
+        actualCents: actual,
+        differenceCents: price(predicted) - actual,
+      })),
+      errorsByCode: {},
+      stopReason: verification.stopReason,
+      lowMatch: verification.lowMatch,
+    },
+    calls: (report?.dispatches ?? []).map(callOf),
+  });
+}
+
+function storableQuoteReport(report: QuoteRunReport | null): { stored: StoredReport; defect: string | null } {
+  try {
+    return { stored: quoteReportOf(report), defect: null };
+  } catch {
+    return { stored: quoteReportOf(null), defect: 'INVALID_REPORT' };
+  }
 }
 
 /** After a run that could not report, token totals are unknown rather than partly summed. */
@@ -207,10 +290,26 @@ export async function executeRun(options: ExecuteRunOptions): Promise<ExecuteRes
   };
 
   let report: RunReport | null = null;
+  let quoted: { report: QuoteRunReport; events: EventRecorder } | null = null;
+  const quote = options.quote;
   let defect: string | null = null;
   schedule();
   try {
-    report = await runInference({
+    if (quote) {
+      const result = await runQuoteInference({
+        domain: quote.domain,
+        labels: quote.labels,
+        model,
+        createBrowser: (phase) => durableQuoteBrowser(quote.createBrowser(phase), journal, options, cancel),
+        signal: controller.signal,
+        events,
+        journal,
+        holdoutSeed: options.holdoutSeed,
+        limits: options.limits,
+        now,
+      });
+      quoted = { report: result, events };
+    } else report = await runInference({
       runId: lease.runId,
       model,
       createBrowser: (phase) => durableBrowser(options.createBrowser(phase), journal, options, cancel),
@@ -233,24 +332,31 @@ export async function executeRun(options: ExecuteRunOptions): Promise<ExecuteRes
 
   const unrecorded = journal.failure !== null;
   if (unrecorded) defect = journal.failure?.code ?? defect;
-  const sound = report !== null && !unrecorded && defect === null;
+  const ended = quoted?.report ?? report;
+  const sound = ended !== null && !unrecorded && defect === null;
   // A report that was never made durable is not presented as one.
-  const built = storableReport(sound ? report : null);
+  const built = quoted
+    ? storableQuoteReport(sound ? quoted.report : null)
+    : storableReport(sound ? report : null);
   defect = built.defect ?? defect;
   const clean = sound && built.defect === null;
   const fallback: TerminalStatus = journal.validTraining > 0 ? 'PARTIAL' : 'FAILED';
-  const status: TerminalStatus = clean && report ? report.status : fallback;
-  const errorCode = clean && report ? report.errorCode : unrecorded ? 'STORAGE_UNAVAILABLE' : 'INTERNAL';
+  const status: TerminalStatus = clean ? ended.status : fallback;
+  const errorCode = clean ? ended.errorCode : unrecorded ? 'STORAGE_UNAVAILABLE' : 'INTERNAL';
   const { stored } = built;
   const verification = stored.verification?.summary ?? null;
+  const calls = ended?.dispatches.length ?? journal.usage.calls;
+  const usage = quoted ? journal.usage : report?.usage;
   const finalize = await journal.finalize({
     ownerHash: options.ownerHash,
     status,
     errorCode,
-    usage: clean && report ? { ...report.usage } : unknownUsage(journal.usage),
+    usage: clean && usage ? { ...usage } : unknownUsage(journal.usage),
     verification,
-    limitations: finalLimitations(stored.frozen?.statement ?? null, verification),
+    limitations: quote
+      ? [...quote.disclosures, 'Agreement on sampled inputs does not prove that a model equals the application.']
+      : finalLimitations(stored.frozen?.statement ?? null, verification),
     report: JSON.stringify(stored),
   });
-  return { finalize, defect, calls: report?.dispatches.length ?? journal.usage.calls };
+  return { finalize, defect, calls };
 }

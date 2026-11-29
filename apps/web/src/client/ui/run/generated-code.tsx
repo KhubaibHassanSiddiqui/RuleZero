@@ -279,6 +279,15 @@ export function GeneratedCode({
             <p>This run froze no model and recorded no candidate.</p>
           </Empty>
         );
+      case 'unsupported-language':
+        return (
+          <Empty title="Source code generation is not available for this application">
+            <p>
+              Its model uses the general rule language. Code in C#, TypeScript, Python and Java is generated only for
+              LegacyMart models so far.
+            </p>
+          </Empty>
+        );
       case 'inconsistent':
         return <Failure code="MODEL_IDENTITY_MISMATCH" />;
       case 'frozen': {

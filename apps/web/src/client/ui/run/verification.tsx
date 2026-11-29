@@ -5,7 +5,9 @@ import {
   MIN_SUFFICIENT_COMPARISONS,
   type VerificationSummary,
 } from '../../../shared/contract/verification-summary';
-import { formatCents, formatDifference, formatMeanCents, formatShare, shortId } from '../../format';
+import { formatCents, formatMeanCents, formatShare, shortId } from '../../format';
+import { combinationsOf, differenceText, formatUnits, inputCells, priceText } from '../../run/presentation';
+import { listingAt } from '../../../shared/target-catalog';
 import type { Tone } from '../../run/status';
 import { verdictOf, type VerdictKind } from '../../run/view-model';
 import { Empty, Notice, TableRegion } from '../common';
@@ -106,6 +108,7 @@ export function Verification({
 }: Readonly<{ snapshot: RunSnapshot; report: RunExport | null; summary: VerificationSummary | null }>) {
   const detail = report?.verification ?? null;
   const frozen = snapshot.frozenModel !== null;
+  const listing = listingAt(snapshot.targetUrl);
   return (
     <div className="stack">
       <VerdictNotice snapshot={snapshot} summary={summary} />
@@ -169,24 +172,36 @@ export function Verification({
                 </tr>
                 <tr>
                   <th scope="row">Mean absolute error</th>
-                  <td>{summary.maeCents === null ? 'not measured' : formatMeanCents(summary.maeCents)}</td>
+                  <td>{summary.maeCents === null
+                      ? 'not measured'
+                      : listing
+                        ? `${listing.currency} ${summary.maeCents.toFixed(2)}`
+                        : formatMeanCents(summary.maeCents)}</td>
                 </tr>
                 <tr>
                   <th scope="row">Largest error</th>
-                  <td>{summary.maxErrorCents === null ? 'not measured' : formatCents(summary.maxErrorCents)}</td>
+                  <td>{summary.maxErrorCents === null
+                      ? 'not measured'
+                      : listing
+                        ? formatUnits(summary.maxErrorCents, listing.currency)
+                        : formatCents(summary.maxErrorCents)}</td>
                 </tr>
                 <tr>
                   <th scope="row">Category combinations covered</th>
-                  <td>{summary.coverage.categoryCombinations} of 8</td>
-                </tr>
-                <tr>
-                  <th scope="row">Amounts covered</th>
                   <td>
-                    {summary.coverage.minAmountCents === null || summary.coverage.maxAmountCents === null
-                      ? 'none'
-                      : `${formatCents(summary.coverage.minAmountCents)} to ${formatCents(summary.coverage.maxAmountCents)}`}
+                    {summary.coverage.categoryCombinations} of {listing ? combinationsOf(listing) : 8}
                   </td>
                 </tr>
+                {listing ? null : (
+                  <tr>
+                    <th scope="row">Amounts covered</th>
+                    <td>
+                      {summary.coverage.minAmountCents === null || summary.coverage.maxAmountCents === null
+                        ? 'none'
+                        : `${formatCents(summary.coverage.minAmountCents)} to ${formatCents(summary.coverage.maxAmountCents)}`}
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           </TableRegion>
@@ -243,10 +258,11 @@ export function Verification({
                   <thead>
                     <tr>
                       <th scope="col">Evidence</th>
-                      <th scope="col">Amount</th>
-                      <th scope="col">Membership</th>
-                      <th scope="col">Region</th>
-                      <th scope="col">Weekend</th>
+                      {detail.differences.slice(0, 1).flatMap((row) => inputCells(row.input)).map((cell) => (
+                        <th key={cell.label} scope="col">
+                          {cell.label}
+                        </th>
+                      ))}
                       <th scope="col">Predicted</th>
                       <th scope="col">Actual</th>
                       <th scope="col">Predicted − actual</th>
@@ -258,13 +274,14 @@ export function Verification({
                         <th scope="row" className="mono">
                           {shortId(entry.observationId)}
                         </th>
-                        <td className="number">{formatCents(entry.input.amountCents)}</td>
-                        <td>{entry.input.membership}</td>
-                        <td>{entry.input.region}</td>
-                        <td>{entry.input.weekend ? 'yes' : 'no'}</td>
-                        <td className="number">{formatCents(entry.predictedCents)}</td>
-                        <td className="number">{formatCents(entry.actualCents)}</td>
-                        <td className="number text-danger">{formatDifference(entry.differenceCents)}</td>
+                        {inputCells(entry.input).map((cell) => (
+                          <td key={cell.label} className={cell.numeric ? 'number' : undefined}>
+                            {cell.text}
+                          </td>
+                        ))}
+                        <td className="number">{priceText(entry.predictedCents, entry.input)}</td>
+                        <td className="number">{priceText(entry.actualCents, entry.input)}</td>
+                        <td className="number text-danger">{differenceText(entry.differenceCents, entry.input)}</td>
                       </tr>
                     ))}
                   </tbody>

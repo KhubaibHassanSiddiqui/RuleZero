@@ -48,6 +48,7 @@ export interface ApiHarnessOptions {
   scripts?: Scripts;
   target?: TableTarget;
   browser?: ApiDependencies['browser'];
+  quoteBrowser?: ApiDependencies['quoteBrowser'];
   fetch?: typeof globalThis.fetch;
   /** Wraps storage, to inject faults or observe operations. */
   storage?: (runner: ScriptRunner) => ScriptRunner;
@@ -80,6 +81,11 @@ export function createApiHarness(options: ApiHarnessOptions = {}) {
       return createModelPort(options.transport ? options.transport(inner) : inner, { permits });
     },
     browser: options.browser ?? ((_target, phase) => target.create(phase)),
+    quoteBrowser:
+      options.quoteBrowser ??
+      (() => {
+        throw new Error('no registered application in this test');
+      }),
     fetch: options.fetch ?? (() => Promise.reject(new Error('no outbound requests in this test'))),
     now: () => Date.now() + skew,
     log: (line) => logs.push(line),

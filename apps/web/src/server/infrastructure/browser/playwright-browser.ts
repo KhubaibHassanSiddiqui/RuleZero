@@ -41,7 +41,7 @@ export const CLOSE_TIMEOUT_MS = 5_000;
 export const ABORT_GRACE_MS = 2_000;
 
 /** False when `work` has not settled in time. It is then left to settle, or not, by itself. */
-async function settledWithin(work: Promise<unknown>, ms: number): Promise<boolean> {
+export async function settledWithin(work: Promise<unknown>, ms: number): Promise<boolean> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<boolean>((resolve) => {
     timer = setTimeout(() => {

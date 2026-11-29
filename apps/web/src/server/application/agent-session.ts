@@ -70,6 +70,8 @@ export interface AgentSessionOptions {
   readonly events: EventRecorder;
   readonly maxCalls: number;
   readonly maxTokens: number;
+  /** Reply schemas of another rule language; the first language's when absent. */
+  readonly replySchemas?: Parameters<typeof parseDecision>[3];
 }
 
 export function createAgentSession(options: AgentSessionOptions) {
@@ -177,7 +179,7 @@ export function createAgentSession(options: AgentSessionOptions) {
           return fail(result.code, true);
         }
       } else {
-        const parsed = parseDecision(role, result.text, context.aliases);
+        const parsed = parseDecision(role, result.text, context.aliases, options.replySchemas);
         if (!parsed.ok) {
           rejection = parsed.code;
           repairable = isRepairable(parsed.code);

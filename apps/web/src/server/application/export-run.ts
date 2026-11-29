@@ -1,5 +1,7 @@
 // The versioned export of one finished run (contracts/run-export.schema.json), built only from what
 // was stored. A run that ended without a report still exports its evidence, and says so.
+import { pricingInput } from '../../shared/contract/any-domain';
+import type { QuoteDomain } from '../../shared/contract/quote-model';
 import { predictCents } from '../domain/pricing/evaluate';
 import { AMOUNT_MAX_CENTS, AMOUNT_MIN_CENTS, AMOUNT_STEP_CENTS } from '../domain/pricing/experiment-input';
 import {
@@ -35,8 +37,11 @@ const ofType = <T extends RunEvent['type']>(events: readonly RunEvent[], type: T
 function interruptedVerification(evidence: RunEvidence): StoredReport['verification'] {
   const { run, attempts } = evidence;
   const { holdoutPlan, frozenModel } = run;
-  if (!holdoutPlan || !frozenModel) return null;
-  const holdout = attempts.flatMap(({ observation }) => (observation.phase === 'HOLDOUT' ? [observation] : []));
+  // Recomputed only for the first rule language; another's stored summary is still in the snapshot.
+  if (!holdoutPlan || frozenModel?.schemaVersion !== 1) return null;
+  const holdout = attempts.flatMap(({ observation }) =>
+    observation.phase === 'HOLDOUT' ? [{ ...observation, input: pricingInput(observation.input) }] : [],
+  );
   const differences = holdout.flatMap((observation) => {
     if (observation.status !== 'OK') return [];
     const predictedCents = predictCents(frozenModel, observation.input);
@@ -61,7 +66,13 @@ function interruptedVerification(evidence: RunEvidence): StoredReport['verificat
   };
 }
 
-export function buildExport(evidence: RunEvidence, publicTargetUrl: string, nowMs: number): RunExport {
+export function buildExport(
+  evidence: RunEvidence,
+  publicTargetUrl: string,
+  nowMs: number,
+  /** The input domain of a registered application; the first language's when absent. */
+  quoteDomain?: QuoteDomain,
+): RunExport {
   const { run, events } = evidence;
   const report = storedReport(evidence.report);
   // A report written for a run that could not finish cleanly holds nothing, and counts as absent.
@@ -87,7 +98,7 @@ export function buildExport(evidence: RunEvidence, publicTargetUrl: string, nowM
     generatedAt: new Date(nowMs).toISOString(),
     reportAvailable,
     run: toSnapshot(run, publicTargetUrl),
-    domain: {
+    domain: quoteDomain ?? {
       amountCents: { min: AMOUNT_MIN_CENTS, max: AMOUNT_MAX_CENTS, step: AMOUNT_STEP_CENTS },
       membership: ['standard', 'gold'],
       region: ['domestic', 'international'],

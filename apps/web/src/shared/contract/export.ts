@@ -1,9 +1,9 @@
 // Runtime form of contracts/run-export.schema.json, and of the parts of it that a finished run
 // stores as its report. The export holds no address, token, owner, cost, prompt or model reply.
 import { z } from 'zod';
-import { observationSchema } from './observation';
-import { experimentInputSchema } from './experiment-input';
-import { ruleModelSchema } from './rule-model';
+import { anyObservationSchema } from './observation';
+import { anyInputSchema, anyModelSchema } from './any-domain';
+import { domainSchema } from './quote-model';
 import { boundedText, dateTimeSchema, uuidSchema } from './wire';
 import { runSnapshotSchema } from './snapshot';
 import { verificationSummarySchema } from './verification-summary';
@@ -25,7 +25,7 @@ const text = (max: number) => z.string().refine((value) => Array.from(value).len
 export const candidateInfoSchema = z.strictObject({
   candidateId: uuidSchema,
   modelHash: hash,
-  model: ruleModelSchema,
+  model: anyModelSchema,
   round,
   agentStatedLimitations: z.array(boundedText(1, 200)).max(8),
 });
@@ -74,7 +74,7 @@ const revisionSchema = z.strictObject({
 
 const frozenSchema = z.strictObject({
   modelHash: hash,
-  model: ruleModelSchema,
+  model: anyModelSchema,
   candidateId: uuidSchema.nullable(),
   trainingFit: fit.nullable(),
   challenged: z.boolean().nullable(),
@@ -82,7 +82,7 @@ const frozenSchema = z.strictObject({
 });
 
 export const attemptInfoSchema = z.strictObject({
-  observation: observationSchema,
+  observation: anyObservationSchema,
   attempt: z.enum(['FIRST', 'RETRY', 'REPEAT']),
   purpose: boundedText(1, 160),
 });
@@ -106,7 +106,7 @@ export type HoldoutPlanInfo = z.infer<typeof holdoutPlanSchema>;
 
 const differenceSchema = z.strictObject({
   observationId: uuidSchema,
-  input: experimentInputSchema,
+  input: anyInputSchema,
   predictedCents: cents,
   actualCents: cents,
   differenceCents: difference,
@@ -126,7 +126,7 @@ const verificationDetailSchema = z.strictObject({
 });
 
 export const manualComparisonSchema = z.strictObject({
-  observation: observationSchema,
+  observation: anyObservationSchema,
   predictedCents: cents,
   differenceCents: difference.nullable(),
   match: z.boolean().nullable(),
@@ -177,12 +177,12 @@ export const runExportSchema = z.strictObject({
   /** False when the run ended without writing its report, as after an interruption. */
   reportAvailable: z.boolean(),
   run: runSnapshotSchema,
-  domain: z.strictObject({
+  domain: z.union([domainSchema, z.strictObject({
     amountCents: z.strictObject({ min: z.literal(100), max: z.literal(50_000), step: z.literal(100) }),
     membership: z.tuple([z.literal('standard'), z.literal('gold')]),
     region: z.tuple([z.literal('domestic'), z.literal('international')]),
     weekend: z.tuple([z.literal(false), z.literal(true)]),
-  }),
+  })]),
   limits: runLimitsInfoSchema,
   candidates: z.array(z.strictObject({ ...candidateInfoSchema.shape, score: scoreSchema.nullable() })).max(9),
   rankings: runReportSchema.shape.rankings,

@@ -6,7 +6,7 @@ import { Ajv2020 } from 'ajv/dist/2020.js';
 import formats from 'ajv-formats';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { observationSchema } from '../../src/server/domain/experiment/observation';
+import { anyObservationSchema as observationSchema } from '../../src/shared/contract/observation';
 import { uiSnapshotSchema, workflowMappingSchema } from '../../src/server/domain/experiment/ui';
 import { experimentInputSchema } from '../../src/server/domain/pricing/experiment-input';
 import { ruleModelSchema } from '../../src/server/domain/pricing/rule-model';

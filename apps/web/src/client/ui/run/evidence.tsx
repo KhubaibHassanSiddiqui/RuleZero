@@ -1,7 +1,8 @@
 'use client';
 
-import { useMemo, useState } from 'react';
-import { formatCents, formatDateTime, formatDifference, formatDurationMs, shortId } from '../../format';
+import { Fragment, useMemo, useState } from 'react';
+import { formatDateTime, formatDurationMs, shortId } from '../../format';
+import { differenceText, inputCells, priceText } from '../../run/presentation';
 import {
   matchesFilter,
   pageOf,
@@ -33,8 +34,6 @@ const trainingText = (row: EvidenceRow): string =>
 const phaseText = (row: EvidenceRow): string =>
   row.phase === 'TRAIN' ? trainingText(row) : row.phase === 'HOLDOUT' ? 'Holdout' : 'Manual';
 
-const yesNo = (value: boolean) => (value ? 'yes' : 'no');
-
 function Flags({ row }: Readonly<{ row: EvidenceRow }>) {
   return (
     <>
@@ -62,16 +61,14 @@ function RowDetail({
         <dd className="mono wrap">{row.id}</dd>
         <dt>Phase</dt>
         <dd>{phaseText(row)}</dd>
-        <dt>Amount</dt>
-        <dd>{formatCents(row.input.amountCents)}</dd>
-        <dt>Membership</dt>
-        <dd>{row.input.membership}</dd>
-        <dt>Region</dt>
-        <dd>{row.input.region}</dd>
-        <dt>Weekend</dt>
-        <dd>{yesNo(row.input.weekend)}</dd>
+        {inputCells(row.input).map((cell) => (
+          <Fragment key={cell.label}>
+            <dt>{cell.label}</dt>
+            <dd>{cell.text}</dd>
+          </Fragment>
+        ))}
         <dt>Observed price</dt>
-        <dd>{row.actualCents === null ? 'No price: the submission failed' : formatCents(row.actualCents)}</dd>
+        <dd>{row.actualCents === null ? 'No price: the submission failed' : priceText(row.actualCents, row.input)}</dd>
         <dt>Status</dt>
         <dd>{row.status === 'OK' ? 'OK' : `Error ${row.errorCode ?? ''}`}</dd>
         <dt>Duration</dt>
@@ -86,7 +83,7 @@ function RowDetail({
           <div key={entry.candidateId} className="detail-group">
             <dt>Counterexample to {names.get(entry.candidateId) ?? shortId(entry.candidateId)}</dt>
             <dd>
-              Predicted {formatCents(entry.predictedCents)}, the target showed {formatCents(entry.actualCents)}
+              Predicted {priceText(entry.predictedCents, row.input)}, the target showed {priceText(entry.actualCents, row.input)}
               <br />
               <span className="mono wrap">{entry.candidateId}</span>
             </dd>
@@ -96,8 +93,8 @@ function RowDetail({
           <>
             <dt>Frozen model’s prediction</dt>
             <dd>
-              {formatCents(row.predictedCents)}
-              {row.differenceCents === null ? '' : ` (predicted minus actual: ${formatDifference(row.differenceCents)})`}
+              {priceText(row.predictedCents, row.input)}
+              {row.differenceCents === null ? '' : ` (predicted minus actual: ${differenceText(row.differenceCents, row.input)})`}
             </dd>
           </>
         )}
@@ -112,12 +109,18 @@ function RowDetail({
   );
 }
 
-const SORTABLE: readonly (readonly [string, SortKey | null])[] = [
-  ['ID', 'order'],
-  ['Amount', 'amount'],
-  ['Membership', null],
-  ['Region', null],
-  ['Weekend', null],
+/** The input columns come from the rows themselves; the first number among them sorts as the amount. */
+const columnsFor = (sample: EvidenceRow | undefined): readonly (readonly [string, SortKey | null])[] => {
+  const cells = sample ? inputCells(sample.input) : [];
+  const first = cells.findIndex((cell) => cell.numeric);
+  return [
+    ['ID', 'order'],
+    ...cells.map((cell, index) => [cell.label, index === first ? 'amount' : null] as const),
+    ...AFTER_INPUTS,
+  ];
+};
+
+const AFTER_INPUTS: readonly (readonly [string, SortKey | null])[] = [
   ['Result', 'result'],
   ['Phase', null],
   ['Status', 'status'],
@@ -161,7 +164,7 @@ function EvidenceTable({
               </caption>
               <thead>
                 <tr>
-                  {SORTABLE.map(([label, key]) => (
+                  {columnsFor(rows[0]).map(([label, key]) => (
                     <th
                       key={label}
                       scope="col"
@@ -208,11 +211,14 @@ function EvidenceTable({
                         {shortId(row.id)}
                       </button>
                     </th>
-                    <td className="number">{formatCents(row.input.amountCents)}</td>
-                    <td>{row.input.membership}</td>
-                    <td>{row.input.region}</td>
-                    <td>{yesNo(row.input.weekend)}</td>
-                    <td className="number">{row.actualCents === null ? 'no price' : formatCents(row.actualCents)}</td>
+                    {inputCells(row.input).map((cell) => (
+                      <td key={cell.label} className={cell.numeric ? 'number' : undefined}>
+                        {cell.text}
+                      </td>
+                    ))}
+                    <td className="number">
+                      {row.actualCents === null ? 'no price' : priceText(row.actualCents, row.input)}
+                    </td>
                     <td>
                       <span className="cell-flags">
                         {phaseText(row)}

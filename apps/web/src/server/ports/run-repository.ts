@@ -7,6 +7,7 @@ import type { RunUsage } from '../domain/run/snapshot';
 import type { VerificationSummary } from '../domain/run/verification';
 import type { UiSnapshot, WorkflowMapping } from '../domain/experiment/ui';
 import type { ValidRuleModel } from '../domain/pricing/rule-model';
+import type { QuoteModel } from '../../shared/contract/quote-model';
 import type { AdmitRequest, Admission, RunLease } from './budget';
 
 /** Stored sizes (docs/06): every list and record of a run is bounded. */
@@ -18,6 +19,9 @@ export const MAX_REPORT_BYTES = 65_536;
 export const QUEUED_RETENTION_SECONDS = 900;
 export const MIN_SECONDS_AFTER_ADMISSION = 3_600;
 export const EVENT_PAGE_SIZE = 100;
+
+/** A model of either rule language, as validated when it was stored. */
+export type StoredModel = ValidRuleModel | (QuoteModel & { readonly schemaVersion: 2 });
 
 export type RepositoryFailure = 'STORAGE_UNAVAILABLE';
 
@@ -41,7 +45,7 @@ export interface StoredRun {
   readonly candidateCount: number;
   readonly counterexampleCount: number;
   readonly usage: RunUsage;
-  readonly frozenModel: ValidRuleModel | null;
+  readonly frozenModel: StoredModel | null;
   readonly modelHash: string | null;
   readonly verification: VerificationSummary | null;
   readonly limitations: readonly string[];
@@ -112,7 +116,7 @@ export interface AppendBatch {
   readonly candidates: readonly CandidateInfo[];
   readonly patch: RunPatch;
   /** Set once, atomically, and never changed. */
-  readonly freeze: { readonly model: ValidRuleModel; readonly modelHash: string } | null;
+  readonly freeze: { readonly model: StoredModel | QuoteModel; readonly modelHash: string } | null;
   /** Owner-private per-call gateway cost. No route reads it. */
   readonly privateCosts: readonly { readonly reservationId: string; readonly microUsd: number }[];
 }

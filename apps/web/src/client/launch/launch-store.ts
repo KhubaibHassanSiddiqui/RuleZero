@@ -10,7 +10,7 @@ import { needsSession } from '../api/client';
 import type { ErrorContext } from '../api/errors';
 import type { RunMemory } from '../storage';
 
-export type ChallengeSource = 'instant' | 'custom' | 'pasted';
+export type ChallengeSource = 'instant' | 'custom' | 'pasted' | 'registered';
 
 export interface HeldChallenge {
   readonly url: string;

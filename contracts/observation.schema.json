@@ -16,7 +16,7 @@
       ]
     },
     "input": {
-      "$ref": "experiment-input.schema.json"
+      "$ref": "any-input.schema.json"
     },
     "status": {
       "enum": [

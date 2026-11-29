@@ -4,7 +4,8 @@
 // an agent gave, never prompts, replies or reasoning.
 import { memo, useLayoutEffect, useRef, useState } from 'react';
 import type { RunEvent } from '../../../shared/contract/events';
-import { formatCents, formatShare, formatTime, shortId } from '../../format';
+import { formatShare, formatTime, shortId } from '../../format';
+import { inputLine, moneyLike, priceText } from '../../run/presentation';
 import { STATUS_LABELS } from '../../run/status';
 import type { CandidateView, Role, TimelineEntry } from '../../run/view-model';
 import { Chip, Empty, Icon, type IconName } from '../common';
@@ -23,12 +24,9 @@ function ResultList({ results }: Readonly<{ results: readonly Result[] }>) {
     <ul className="trace-results">
       {results.map(({ seq, payload: { observation } }) => (
         <li key={seq}>
-          <span className="mono">
-            {formatCents(observation.input.amountCents)} · {observation.input.membership} ·{' '}
-            {observation.input.region} · {observation.input.weekend ? 'weekend' : 'weekday'}
-          </span>{' '}
+          <span className="mono">{inputLine(observation.input)}</span>{' '}
           {observation.status === 'OK' ? (
-            <span className="mono">→ {formatCents(observation.actualCents)}</span>
+            <span className="mono">→ {priceText(observation.actualCents, observation.input)}</span>
           ) : (
             <span className="text-danger">
               <Icon name="cross" /> error <code>{observation.errorCode}</code>
@@ -40,7 +38,11 @@ function ResultList({ results }: Readonly<{ results: readonly Result[] }>) {
   );
 }
 
-function describe(event: RunEvent, names: ReadonlyMap<string, string>): { icon: IconName; tone: string; title: string; detail?: string } {
+function describe(
+  event: RunEvent,
+  names: ReadonlyMap<string, string>,
+  money: (value: number) => string,
+): { icon: IconName; tone: string; title: string; detail?: string } {
   const name = (id: string) => names.get(id) ?? `candidate ${shortId(id)}`;
   switch (event.type) {
     case 'run_started':
@@ -57,14 +59,14 @@ function describe(event: RunEvent, names: ReadonlyMap<string, string>): { icon: 
         icon: 'dot',
         tone: 'info',
         title: `Scored ${name(event.payload.candidateId)}`,
-        detail: `Training fit ${event.payload.matches} of ${event.payload.valid} · total residual ${formatCents(event.payload.totalResidualCents)} · complexity ${event.payload.complexity}`,
+        detail: `Training fit ${event.payload.matches} of ${event.payload.valid} · total residual ${money(event.payload.totalResidualCents)} · complexity ${event.payload.complexity}`,
       };
     case 'counterexample':
       return {
         icon: 'alert',
         tone: 'warning',
         title: `Counterexample to ${name(event.payload.candidateId)}`,
-        detail: `Predicted ${formatCents(event.payload.predictedCents)}, the target showed ${formatCents(event.payload.actualCents)}`,
+        detail: `Predicted ${money(event.payload.predictedCents)}, the target showed ${money(event.payload.actualCents)}`,
       };
     case 'model_frozen':
       return {
@@ -107,7 +109,8 @@ function describe(event: RunEvent, names: ReadonlyMap<string, string>): { icon: 
 const Entry = memo(function Entry({
   entry,
   names,
-}: Readonly<{ entry: TimelineEntry; names: ReadonlyMap<string, string> }>) {
+  money,
+}: Readonly<{ entry: TimelineEntry; names: ReadonlyMap<string, string>; money: (value: number) => string }>) {
   const time = (
     <time dateTime={entry.timestamp} className="trace-time">
       {formatTime(entry.timestamp)}
@@ -167,7 +170,7 @@ const Entry = memo(function Entry({
       </li>
     );
   }
-  const shown = describe(entry.event, names);
+  const shown = describe(entry.event, names, money);
   return (
     <li className={`trace-entry tone-${shown.tone}`} data-type={entry.event.type}>
       {time}
@@ -207,6 +210,11 @@ export function Timeline({
 
   const names = new Map(candidates.map((candidate) => [candidate.candidateId, candidate.name]));
 
+  const sample = entries
+    .flatMap((entry) => ('results' in entry ? entry.results : []))
+    .at(0)?.payload.observation.input;
+  const money = moneyLike(sample);
+
   return (
     <div className="timeline">
       <div className="timeline-head">
@@ -244,7 +252,7 @@ export function Timeline({
         >
           <ol>
             {entries.map((entry) => (
-              <Entry key={entry.seq} entry={entry} names={names} />
+              <Entry key={entry.seq} entry={entry} names={names} money={money} />
             ))}
           </ol>
         </div>

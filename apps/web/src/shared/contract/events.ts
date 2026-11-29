@@ -1,7 +1,7 @@
 // Runtime form of contracts/run-event.schema.json.
 import { z } from 'zod';
-import { observationSchema } from './observation';
-import { ruleModelSchema } from './rule-model';
+import { anyObservationSchema } from './observation';
+import { anyModelSchema } from './any-domain';
 import { boundedText, dateTimeSchema, uuidSchema } from './wire';
 import { verificationSummarySchema } from './verification-summary';
 
@@ -60,13 +60,13 @@ export const runEventSchema = z.discriminatedUnion('type', [
   ),
   envelope(
     'experiment_result',
-    z.strictObject({ observation: observationSchema, correlationId: uuidSchema.nullable() }),
+    z.strictObject({ observation: anyObservationSchema, correlationId: uuidSchema.nullable() }),
   ),
   envelope(
     'candidate_scored',
     z.strictObject({
       candidateId: uuidSchema,
-      model: ruleModelSchema,
+      model: anyModelSchema,
       matches: integer(0, 100),
       valid: integer(0, 100),
       totalResidualCents: integer(0, 100_000_000),
@@ -78,7 +78,7 @@ export const runEventSchema = z.discriminatedUnion('type', [
     'counterexample',
     z.strictObject({ candidateId: uuidSchema, observationId: uuidSchema, predictedCents: cents, actualCents: cents }),
   ),
-  envelope('model_frozen', z.strictObject({ modelHash: z.string().regex(/^[a-f0-9]{64}$/), model: ruleModelSchema })),
+  envelope('model_frozen', z.strictObject({ modelHash: z.string().regex(/^[a-f0-9]{64}$/), model: anyModelSchema })),
   envelope('verification_progress', z.strictObject({ summary: verificationSummarySchema })),
   envelope(
     'usage_updated',

@@ -68,6 +68,10 @@ export default async function HomePage() {
             ))}
           </ol>
           <h3>Four agents, each with one job</h3>
+          <p className="muted">
+            All four work on LegacyMart. The independently developed application uses three: its form controls come from a
+            fixed list, so no Discovery agent is called.
+          </p>
           <dl className="agents">
             {AGENTS.map(([role, alias, text]) => (
               <div key={role}>

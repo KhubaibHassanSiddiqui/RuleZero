@@ -20,8 +20,8 @@ function validatorFor(id: string) {
 const idOf = (file: string) => schemas[files.indexOf(file)]?.$id ?? 'missing';
 
 describe('contracts', () => {
-  it('compiles all eleven schemas with local references only', () => {
-    expect(schemas).toHaveLength(11);
+  it('compiles all sixteen schemas with local references only', () => {
+    expect(schemas).toHaveLength(16);
     for (const schema of schemas) expect(validatorFor(schema.$id)).toBeTypeOf('function');
   });
 

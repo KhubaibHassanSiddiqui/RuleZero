@@ -6,7 +6,12 @@ import { experimentInputSchema, type ExperimentInput } from '../../../shared/con
 import type { RunSnapshot } from '../../../shared/contract/snapshot';
 import { needsSession, type ApiFailure } from '../../api/client';
 import { explainFailure, explainRunError } from '../../api/errors';
-import { formatCents, formatDifference, shortId } from '../../format';
+import { shortId } from '../../format';
+import { differenceText, inputCells, priceText } from '../../run/presentation';
+import type { AnyInput } from '../../../shared/contract/any-domain';
+import { inputSchemaFor } from '../../../shared/contract/quote-model';
+import { listingAt } from '../../../shared/target-catalog';
+import { GENERAL_INPUT_ERROR, GeneralFields, generalInput } from './general-fields';
 import { isTerminal } from '../../run/status';
 import { Chip, Notice, Problem, TableRegion } from '../common';
 import { useComparisons, useHealth, type Health } from '../hooks';
@@ -24,7 +29,7 @@ export function amountCentsOf(text: string): number | null {
 
 interface ComparisonRow {
   readonly key: string;
-  readonly input: ExperimentInput;
+  readonly input: AnyInput;
   readonly actualCents: number | null;
   readonly predictedCents: number | null;
   readonly differenceCents: number | null;
@@ -88,6 +93,8 @@ export function Compare({
   const [region, setRegion] = useState<ExperimentInput['region']>('domestic');
   const [weekend, setWeekend] = useState(false);
   const [fieldError, setFieldError] = useState<string | null>(null);
+  const listing = listingAt(snapshot.targetUrl);
+  const [general, setGeneral] = useState<Readonly<Record<string, string | boolean>>>({});
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState<ApiFailure | null>(null);
   const [last, setLast] = useState<ComparisonRow | null>(null);
@@ -103,9 +110,13 @@ export function Compare({
     event.preventDefault();
     if (sending.current || blocked !== null) return;
     const amountCents = amountCentsOf(amount);
-    const parsed = experimentInputSchema.safeParse({ amountCents, membership, region, weekend });
-    if (amountCents === null || !parsed.success) {
-      setFieldError(`Enter a whole number of dollars from ${MIN_DOLLARS} to ${MAX_DOLLARS}.`);
+    const parsed = listing
+      ? inputSchemaFor(listing.domain).safeParse(generalInput(listing, general))
+      : experimentInputSchema.safeParse({ amountCents, membership, region, weekend });
+    if (!parsed.success || (!listing && amountCents === null)) {
+      setFieldError(
+        listing ? GENERAL_INPUT_ERROR : `Enter a whole number of dollars from ${MIN_DOLLARS} to ${MAX_DOLLARS}.`,
+      );
       amountInput.current?.focus();
       return;
     }
@@ -167,6 +178,19 @@ export function Compare({
       <form className="compare-form" onSubmit={(event) => void submit(event)} noValidate aria-busy={pending}>
         <fieldset disabled={blocked !== null || pending}>
           <legend>Your input</legend>
+          {listing ? (
+            <GeneralFields
+              listing={listing}
+              values={general}
+              error={fieldError}
+              first={amountInput}
+              onChange={(key, value) => {
+                setGeneral((current) => ({ ...current, [key]: value }));
+                setFieldError(null);
+              }}
+            />
+          ) : (
+            <>
           <div className="field">
             <label htmlFor="compare-amount">Cart amount (whole USD, 1 to 500)</label>
             <input
@@ -224,6 +248,8 @@ export function Compare({
             />
             Weekend order
           </label>
+            </>
+          )}
           <button type="submit" className="button primary">
             Compare
           </button>
@@ -256,15 +282,15 @@ export function Compare({
           <dl className="side-by-side">
             <div>
               <dt>Target (fresh browser)</dt>
-              <dd>{formatCents(last.actualCents)}</dd>
+              <dd>{priceText(last.actualCents, last.input)}</dd>
             </div>
             <div>
               <dt>Frozen model prediction</dt>
-              <dd>{formatCents(last.predictedCents)}</dd>
+              <dd>{priceText(last.predictedCents, last.input)}</dd>
             </div>
             <div>
               <dt>Predicted − actual</dt>
-              <dd>{formatDifference(last.differenceCents)}</dd>
+              <dd>{differenceText(last.differenceCents, last.input)}</dd>
             </div>
           </dl>
         </section>
@@ -281,10 +307,11 @@ export function Compare({
               <thead>
                 <tr>
                   <th scope="col">Evidence</th>
-                  <th scope="col">Amount</th>
-                  <th scope="col">Membership</th>
-                  <th scope="col">Region</th>
-                  <th scope="col">Weekend</th>
+                  {rows.slice(0, 1).flatMap((row) => inputCells(row.input)).map((cell) => (
+                    <th key={cell.label} scope="col">
+                      {cell.label}
+                    </th>
+                  ))}
                   <th scope="col">Target</th>
                   <th scope="col">Predicted</th>
                   <th scope="col">Predicted − actual</th>
@@ -297,14 +324,19 @@ export function Compare({
                     <th scope="row" className="mono">
                       {row.errorCode === null ? shortId(row.key) : '—'}
                     </th>
-                    <td className="number">{formatCents(row.input.amountCents)}</td>
-                    <td>{row.input.membership}</td>
-                    <td>{row.input.region}</td>
-                    <td>{row.input.weekend ? 'yes' : 'no'}</td>
-                    <td className="number">{row.actualCents === null ? 'no price' : formatCents(row.actualCents)}</td>
-                    <td className="number">{row.predictedCents === null ? '—' : formatCents(row.predictedCents)}</td>
+                    {inputCells(row.input).map((cell) => (
+                      <td key={cell.label} className={cell.numeric ? 'number' : undefined}>
+                        {cell.text}
+                      </td>
+                    ))}
                     <td className="number">
-                      {row.differenceCents === null ? '—' : formatDifference(row.differenceCents)}
+                      {row.actualCents === null ? 'no price' : priceText(row.actualCents, row.input)}
+                    </td>
+                    <td className="number">
+                      {row.predictedCents === null ? '—' : priceText(row.predictedCents, row.input)}
+                    </td>
+                    <td className="number">
+                      {row.differenceCents === null ? '—' : differenceText(row.differenceCents, row.input)}
                     </td>
                     <td>
                       {row.match === null ? (
