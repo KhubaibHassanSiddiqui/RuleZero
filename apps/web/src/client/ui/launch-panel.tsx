@@ -339,7 +339,7 @@ export function LaunchPanel({ targetOrigin }: Readonly<{ targetOrigin: string | 
                   {listing.disclosures.map((line) => (
                     <li key={line}>{line}</li>
                   ))}
-                  <li>Source code generation is not available for this application yet.</li>
+                  <li>Source code in C#, TypeScript, Python and Java is generated from the inferred model.</li>
                 </ul>
               </details>
               <button

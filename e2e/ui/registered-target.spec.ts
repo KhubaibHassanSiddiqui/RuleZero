@@ -67,7 +67,16 @@ test('an independent application is discovered, shown in its own inputs and curr
   await expect(page.getByRole('row', { name: /Category combinations covered/ })).toContainText('6 of 6');
   await expect(page.getByRole('row', { name: /Amounts covered/ })).toHaveCount(0);
   await openTab(page, 'Generated code');
-  await expect(page.getByText('Source code generation is not available for this application')).toBeVisible();
+  // The same four languages as for LegacyMart, typed with this application's own inputs.
+  await expect(page.getByText('Checking the model’s identity…')).toHaveCount(0);
+  const source = page.getByLabel('C# source, PricingRules.cs');
+  await expect(source).toContainText('public static long CalculatePrice(long weight, string destination, bool express)');
+  await expect(source).toContainText('(BigInteger)(3L) * weight');
+  await page.getByRole('radio', { name: 'Python' }).check();
+  await expect(page.getByLabel('Python source, pricing_rules.py')).toContainText(
+    'def calculate_price(weight: int, destination: str, express: bool) -> int:',
+  );
+  await expect(page.getByRole('button', { name: 'Download all four (ZIP)' })).toBeVisible();
 
   const asked = harness.requests.length;
   await openTab(page, 'Compare');

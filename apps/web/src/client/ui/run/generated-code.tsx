@@ -12,10 +12,11 @@ import {
   ARTIFACT_STATEMENT,
   bundleFilename,
   createBundle,
-  GENERATOR_PARITY_STATEMENT,
+  parityStatement,
   type ModelDescription,
 } from '../../codegen/bundle';
-import { generateAll, identifyModel, type IdentifiedModel, type IdentityResult } from '../../codegen/generate';
+import { generateAll, identifyModel } from '../../codegen/generate';
+import { generateAllQuote, identifyQuoteModel } from '../../codegen/quote/generate';
 import { highlight } from '../../codegen/highlight';
 import { codeSubject, type ModelChoice } from '../../codegen/subject';
 import { LANGUAGE_INFO, LANGUAGES, type CodegenErrorCode, type GeneratedSource, type Language } from '../../codegen/types';
@@ -161,12 +162,12 @@ function Source({ files, description }: Readonly<{ files: readonly GeneratedSour
 
 /** Confirms the model's identity, then translates it into all four languages. */
 function useSources(choice: ModelChoice | null) {
-  const [held, setHeld] = useState<{ key: string; result: IdentityResult } | null>(null);
+  const [held, setHeld] = useState<{ key: string; result: Translation } | null>(null);
   const key = choice ? `${choice.modelHash}:${JSON.stringify(choice.model)}` : null;
   useEffect(() => {
     if (!choice || key === null) return;
     let live = true;
-    identifyModel(choice.model, choice.modelHash).then(
+    translate(choice).then(
       (result) => {
         if (live) setHeld({ key, result });
       },
@@ -181,14 +182,25 @@ function useSources(choice: ModelChoice | null) {
     // `key` covers both the model and its hash.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
-  const identity = held && held.key === key ? held.result : null;
+  const translated = held && held.key === key ? held.result : null;
   return useMemo(() => {
-    if (identity === null) return { state: 'checking' } as const;
-    if (!identity.ok) return { state: 'failed', code: identity.code } as const;
-    const identified: IdentifiedModel = identity;
-    const all = generateAll(identified);
-    return all.ok ? ({ state: 'ready', files: all.files } as const) : ({ state: 'failed', code: all.code } as const);
-  }, [identity]);
+    if (translated === null) return { state: 'checking' } as const;
+    return translated.ok
+      ? ({ state: 'ready', files: translated.files } as const)
+      : ({ state: 'failed', code: translated.code } as const);
+  }, [translated]);
+}
+
+type Translation = ReturnType<typeof generateAll>;
+
+/** Confirms the identity first, in the model's own rule language, then translates it. */
+async function translate(choice: ModelChoice): Promise<Translation> {
+  if (choice.domain) {
+    const identity = await identifyQuoteModel(choice.model, choice.domain, choice.modelHash);
+    return identity.ok ? generateAllQuote(identity) : identity;
+  }
+  const identity = await identifyModel(choice.model, choice.modelHash);
+  return identity.ok ? generateAll(identity) : identity;
 }
 
 function Generated({
@@ -230,7 +242,7 @@ function Generated({
         <h3 id="checked-heading">What has and has not been checked</h3>
         <dl className="inline-list">
           <dt>The generator</dt>
-          <dd>{GENERATOR_PARITY_STATEMENT}</dd>
+          <dd>{parityStatement(description.domain)}</dd>
           <dt>This file</dt>
           <dd>{ARTIFACT_STATEMENT}</dd>
           <dt>The reconstruction</dt>
@@ -283,8 +295,8 @@ export function GeneratedCode({
         return (
           <Empty title="Source code generation is not available for this application">
             <p>
-              Its model uses the general rule language. Code in C#, TypeScript, Python and Java is generated only for
-              LegacyMart models so far.
+              Its model uses the general rule language, and the inputs of this application are not known to this page, so
+              no function can be typed for it.
             </p>
           </Empty>
         );
@@ -296,7 +308,13 @@ export function GeneratedCode({
           <Generated
             key={subject.modelHash}
             choice={subject}
-            description={{ modelHash: subject.modelHash, kind: 'frozen', verdict: verdict.title, verification: summary }}
+            description={{
+              modelHash: subject.modelHash,
+              kind: 'frozen',
+              verdict: verdict.title,
+              verification: summary,
+              ...(subject.domain ? { domain: subject.domain } : {}),
+            }}
           >
             <VerdictNotice snapshot={snapshot} summary={summary} />
           </Generated>
@@ -338,6 +356,7 @@ export function GeneratedCode({
                 choice={selected}
                 description={{
                   modelHash: selected.modelHash,
+                  ...(selected.domain ? { domain: selected.domain } : {}),
                   kind: 'candidate',
                   verdict: 'Not verified: this candidate was never frozen',
                   verification: null,

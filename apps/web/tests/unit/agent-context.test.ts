@@ -212,8 +212,8 @@ describe('reply sizes against the output caps (estimated at the measured density
     );
   });
 
-  it('KNOWN LIMIT: six of the widest inputs, at 2.25 characters per token, leave less than that', () => {
-    expect(batchOf('experiment', REQUESTED_BATCH.experiment) + UNEXPLAINED_TOKENS).toBeGreaterThan(
+  it('six of the widest inputs, at 2.25 characters per token, leave that room too', () => {
+    expect(batchOf('experiment', REQUESTED_BATCH.experiment) + UNEXPLAINED_TOKENS).toBeLessThanOrEqual(
       MODEL_ROUTES.experiment.maxOutputTokens,
     );
   });
@@ -222,8 +222,8 @@ describe('reply sizes against the output caps (estimated at the measured density
     expect(batchOf(role, REQUESTED_BATCH[role])).toBeLessThanOrEqual(MODEL_ROUTES[role].maxOutputTokens * 0.9);
   });
 
-  it('a batch of twelve does not fit the Experiment cap, which is why fewer are asked for', () => {
-    expect(batchOf('experiment', 12)).toBeGreaterThan(MODEL_ROUTES.experiment.maxOutputTokens);
+  it('even a batch of twelve fits the Experiment cap; the batches asked for stay smaller', () => {
+    expect(batchOf('experiment', 12)).toBeLessThanOrEqual(MODEL_ROUTES.experiment.maxOutputTokens);
     expect(REQUESTED_BATCH).toEqual({ experiment: 6, adversarial: 8 });
   });
 

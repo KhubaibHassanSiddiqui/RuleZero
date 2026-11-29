@@ -55,9 +55,9 @@ describe('gateway adapter', () => {
 
   it.each([
     ['discovery', 'claude-haiku', 500],
-    ['experiment', 'claude-haiku', 500],
+    ['experiment', 'claude-haiku', 900],
     ['hypothesis', 'claude-sonnet-5-5', 1200],
-    ['adversarial', 'claude-sonnet-5-5', 650],
+    ['adversarial', 'claude-sonnet-5-5', 1100],
   ] as const)('routes %s to %s with max_tokens %i', async (role, alias, cap) => {
     const { spy, complete } = harness();
     await complete(role);

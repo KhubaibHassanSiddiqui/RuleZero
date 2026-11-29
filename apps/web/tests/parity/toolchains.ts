@@ -35,7 +35,7 @@ export interface Toolchain {
 
 const EXE = process.platform === 'win32' ? '.exe' : '';
 
-function exec(command: string, args: readonly string[], cwd: string, env: Readonly<Record<string, string>> = {}): string {
+export function exec(command: string, args: readonly string[], cwd: string, env: Readonly<Record<string, string>> = {}): string {
   try {
     return execFileSync(command, args, {
       cwd,
@@ -61,7 +61,7 @@ function versionOf(command: string, args: readonly string[]): string | null {
   }
 }
 
-function inFreshFolder<T>(work: (folder: string) => T): T {
+export function inFreshFolder<T>(work: (folder: string) => T): T {
   const folder = mkdtempSync(join(tmpdir(), 'rz-parity-'));
   try {
     return work(folder);
@@ -70,7 +70,7 @@ function inFreshFolder<T>(work: (folder: string) => T): T {
   }
 }
 
-const write = (folder: string, name: string, content: string) => {
+export const write = (folder: string, name: string, content: string) => {
   writeFileSync(join(folder, name), content);
 };
 
@@ -81,7 +81,7 @@ export function replaceOnce(text: string, from: string, to: string): string {
   return parts.join(to);
 }
 
-function parse(output: string): BatchResult {
+export function parse(output: string): BatchResult {
   const prices = new Map<string, string[]>();
   const probes = new Map<string, string>();
   for (const line of output.split('\n').map((entry) => entry.trimEnd())) {
@@ -295,7 +295,16 @@ export const CSHARP_PROBES: readonly (readonly [string, string, string])[] = [
   ['region-negative', '100L, Membership.Gold, (Region)(-1), true', 'ArgumentOutOfRangeException'],
 ];
 
-function csharpToolchain(): Toolchain | null {
+export interface DotnetSdk {
+  readonly version: string;
+  readonly command: string;
+  readonly quiet: Readonly<Record<string, string>>;
+  readonly project: (kind: 'Exe' | 'Library') => string;
+  readonly build: (folder: string) => void;
+}
+
+/** The .NET SDK that compiles generated C#, offline, or null when none is usable. */
+export function dotnetSdk(): DotnetSdk | null {
   const installed = join(process.env['ProgramFiles'] ?? 'C:/Program Files', 'dotnet', 'dotnet.exe');
   const command = process.platform === 'win32' && existsSync(installed) ? installed : 'dotnet';
   const sdks = versionOf(command, ['--list-sdks']);
@@ -333,6 +342,19 @@ function csharpToolchain(): Toolchain | null {
   };
   return {
     version: `.NET SDK ${oldest ?? usable.at(-1)}, targeting net8.0, C# 12, warnings as errors`,
+    command,
+    quiet,
+    project,
+    build,
+  };
+}
+
+function csharpToolchain(): Toolchain | null {
+  const sdk = dotnetSdk();
+  if (sdk === null) return null;
+  const { command, quiet, project, build } = sdk;
+  return {
+    version: sdk.version,
     run: ({ modules, cases }) => {
       // The first file exactly as downloaded, alone, as a library.
       inFreshFolder((folder) => {
@@ -416,7 +438,7 @@ export const JAVA_PROBES: readonly (readonly [string, string, string])[] = [
 ];
 
 /** The folder holding `javac`, from an explicit setting, the PATH or the usual install place. */
-function javaBin(): string | null {
+export function javaBin(): string | null {
   const homes = [process.env['RZ_JAVA_HOME'], process.env['JAVA_HOME_17_X64'], process.env['JAVA_HOME']];
   const onPath = (process.env['PATH'] ?? '').split(delimiter);
   const adoptium = join(process.env['ProgramFiles'] ?? 'C:/Program Files', 'Eclipse Adoptium');

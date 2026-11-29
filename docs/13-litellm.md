@@ -11,10 +11,12 @@
 | Role | Default | Max output tokens | Why |
 |---|---|---:|---|
 | Discovery | Haiku | 500 | Small mapping/unsupported decision |
-| Experiment | Haiku | 500 | Structured batch or search action |
+| Experiment | Haiku | 900 | Structured batch or search action |
 | Hypothesis | Sonnet | 1200 | Multi-candidate executable rules and revision |
-| Adversarial | Sonnet | 650 | Targeted counterexamples and disagreement |
+| Adversarial | Sonnet | 1100 | Targeted counterexamples and disagreement |
 | Formatting/verification | no model | 0 | deterministic display and comparison |
+
+**Experiment and Adversarial caps (raised 2026-11-29).** They were 500 and 650. In hosted and real-model runs, replies were cut off at exactly those limits (up to 4 of 12 calls in one run, which ended `PARTIAL` when the last call was cut off with none left to repair it). Accepted replies used about 115 to 535 tokens. Why the cut-off replies ran long is not known: raw replies are not stored. A higher cap is not shown to stop truncation until a real run shows it. Other limits (12 calls, 40,000 tokens per run) are unchanged.
 Escalate Haiku -> Sonnet only once per role/run after a documented capability failure, within same total call/cost caps. Do not downgrade Sonnet automatically or change alias if auth fails. Compact contexts, exact role-specific schema, no full conversation or screenshots. Output cap can be lowered; if truncation occurs, return bounded repair or partial. Prefer compact single candidate over truncated 3-candidate JSON; rank up to three when provided. Agent tool decisions execute real server-side tools even when normalized JSON fallback used; native tool calling optional.
 
 ## Gateway adapter
