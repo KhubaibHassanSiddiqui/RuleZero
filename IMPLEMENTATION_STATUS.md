@@ -24,6 +24,7 @@ Evidence type: **real hosted execution**. Source: the owner's exported JSON file
 
 ## Source generation for the registered application and reply caps (2026-11-29, branch `fix/quote-codegen`)
 **Committed with owner approval to push this branch only, so that CI checks it before `main`: the commit that adds this line.** CI results are recorded only after they happen; `main` is unchanged.
+- **Branch push of `941923b`** (personal remote verified, pre-push history scan clean). `secret-scan` run 46285830654 and `ci` run 46285830598 **succeeded** on that commit (Ubuntu 24.04). Its strict `test:parity` step, with no skip allowance, passed, as did `test:e2e`, `build`, `verify:client`, `verify:trace` and `audit`. **This supersedes "CI on Linux is the pending check" below: parity including C# is shown in CI; the Windows block applies only to the local machine.** Vercel reported both branch deployments complete (previews; not opened; the code forces previews paused, their variables not checked).
 Owner-requested ("why are we not producing the source code in case of PricingCalculator, we need to do that. Fix it"), and the cause of `20d1901c` ending `PARTIAL`.
 - **Source generation** for the general rule language in all four languages, with the same tab and ZIP (docs/18). The LegacyMart generator and its output are unchanged.
 - **Reply caps:** Experiment 500 → **900**, Adversarial 650 → **1100** (docs/13). Two tests that recorded limits of the old caps now assert the sizes fit. **Not shown to stop truncation with a real model.** Why replies ran long is not known.
