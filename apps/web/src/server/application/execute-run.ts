@@ -11,7 +11,7 @@ import type { BrowserPort } from '../ports/browser';
 import type { RunLease } from '../ports/budget';
 import type { ChargeOutcome, FinalizeOutcome, RunRepository, TargetLimits } from '../ports/run-repository';
 import type { AgentModel } from './budgeted-model';
-import { finalLimitations } from './endings';
+import { finalLimitations, registeredLimitations } from './endings';
 import { runInference, type RunLimits, type RunReport } from './orchestrator';
 import { createEventRecorder, type EventRecorder } from './run-events';
 import { runQuoteInference, type QuoteBrowser, type QuoteRunReport } from './quote-run';
@@ -161,6 +161,26 @@ function reportOf(report: RunReport | null): StoredReport {
   });
 }
 
+/** The challenges that put new inputs to the frozen model itself, not to another candidate. */
+const challengesOfFrozen = (report: QuoteRunReport | null) =>
+  (report?.challenges ?? []).filter(
+    (entry) => entry.modelHash === report?.frozen?.modelHash && entry.freshProbes > 0,
+  );
+
+/** What may be said about the frozen model; a correction by code is always named. */
+function quoteStatement(report: QuoteRunReport | null): string {
+  const frozen = report?.frozen;
+  if (!report || !frozen) return 'No model was frozen.';
+  const fitted = `It matches ${frozen.matches} of ${frozen.total} training observations.`;
+  const [note] = report.notes;
+  if (note !== undefined) return Array.from(`${note} ${fitted}`).slice(0, 300).join('');
+  if (frozen.matches < frozen.total) return `Best available model. ${fitted}`;
+  const own = challengesOfFrozen(report);
+  if (own.length === 0) return 'This model was not challenged with new inputs of its own.';
+  if (own.some((entry) => entry.mismatches > 0)) return 'A challenge of this model found a mismatch.';
+  return 'No unexplained training observation remains. That is not proof that the model is correct.';
+}
+
 /** The stored report of a general-language run, in the same shape as the first language's. */
 function quoteReportOf(report: QuoteRunReport | null): StoredReport {
   const frozen = report?.frozen ?? null;
@@ -169,18 +189,19 @@ function quoteReportOf(report: QuoteRunReport | null): StoredReport {
   const price = (value: number | null) => Math.min(1_000_000, value ?? 0);
   return runReportSchema.parse({
     rankings: [],
-    challenges: [],
+    challenges: (report?.challenges ?? []).flatMap(({ round, modelHash, freshProbes, mismatches }) => {
+      const candidateId = idOf(modelHash);
+      const outcome = mismatches > 0 ? 'COUNTEREXAMPLE' : freshProbes > 0 ? 'NO_COUNTEREXAMPLE' : 'INCONCLUSIVE';
+      return candidateId === null ? [] : [{ round, candidateId, freshProbes, mismatches, outcome }];
+    }),
     revisions: [],
     frozen: frozen && {
       modelHash: frozen.modelHash,
       model: frozen.model,
       candidateId: idOf(frozen.modelHash),
       trainingFit: { matches: frozen.matches, total: frozen.total },
-      challenged: (report?.challenges ?? []).some((entry) => entry.freshProbes > 0),
-      statement:
-        frozen.matches < frozen.total
-          ? `Best available model; it matches ${frozen.matches} of ${frozen.total} training observations.`
-          : 'No unexplained training observation remains. That is not proof that the model is correct.',
+      challenged: challengesOfFrozen(report).length > 0,
+      statement: quoteStatement(report),
     },
     verification: verification && {
       summary: verification.summary,
@@ -353,13 +374,11 @@ export async function executeRun(options: ExecuteRunOptions): Promise<ExecuteRes
     errorCode,
     usage: clean && usage ? { ...usage } : unknownUsage(journal.usage),
     verification,
-    limitations: quote
-      ? [
-          ...quote.disclosures,
-          ...(quoted?.report.notes ?? []),
-          'Agreement on sampled inputs does not prove that a model equals the application.',
-        ]
-      : finalLimitations(stored.frozen?.statement ?? null, verification),
+    limitations: finalLimitations(
+      stored.frozen?.statement ?? null,
+      verification,
+      quote ? registeredLimitations(quote.disclosures) : undefined,
+    ),
     report: JSON.stringify(stored),
   });
   return { finalize, defect, calls };

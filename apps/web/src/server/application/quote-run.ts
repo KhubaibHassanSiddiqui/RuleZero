@@ -5,7 +5,13 @@
 import type { QuoteDomain, QuoteInput, ValidQuoteModel } from '../../shared/contract/quote-model';
 import { buildQuoteContext, QUOTE_BATCH, quoteReplySchemas, type ReasoningRole } from '../agents/quote-agents';
 import { createEvidenceAliases } from '../agents/context';
-import { abortCode, isHaltingFailure, isTransientFailure } from '../domain/experiment/failures';
+import {
+  abortCode,
+  BrowserFailure,
+  isHaltingFailure,
+  isTargetRefusal,
+  isTransientFailure,
+} from '../domain/experiment/failures';
 import type { ObservationPhase } from '../domain/experiment/observation';
 import { seededRng } from '../domain/pricing/holdout';
 import { fitQuoteThresholds } from '../domain/quote/fit-quote-thresholds';
@@ -77,7 +83,8 @@ export interface QuoteRunReport {
   readonly rounds: number;
   readonly candidates: readonly { candidateId: string; model: ValidQuoteModel; modelHash: string; round: number }[];
   readonly counterexamples: readonly { round: number; observationId: string; input: QuoteInput; predicted: number | null; actual: number }[];
-  readonly challenges: readonly { round: number; freshProbes: number; mismatches: number }[];
+  /** Each challenge names the model it was aimed at. */
+  readonly challenges: readonly { round: number; modelHash: string; freshProbes: number; mismatches: number }[];
   readonly frozen: { model: ValidQuoteModel; modelHash: string; matches: number; total: number } | null;
   readonly verification: {
     readonly planned: number;
@@ -200,7 +207,16 @@ export async function runQuoteInference(dependencies: QuoteRunDependencies): Pro
     let attempt = kind;
     for (;;) {
       if (!budget.tryConsume(phase)) return null;
-      const observation = await browser.execute(input, signal);
+      let observation: QuoteAttempt;
+      try {
+        observation = await browser.execute(input, signal);
+      } catch (error) {
+        if (!(error instanceof BrowserFailure)) throw error;
+        // Refused before anything was submitted: a refused charge, the deadline or a cancel. This
+        // phase stops here, and the run still ends with its evidence and its report.
+        halted = error.code;
+        return null;
+      }
       evidence.push({ attempt, observation });
       const wire = toWire(observation);
       events.emit('experiment_result', { observation: wire, correlationId });
@@ -396,11 +412,14 @@ export async function runQuoteInference(dependencies: QuoteRunDependencies): Pro
           actualCents: row.actualMinor,
         });
       }
-      challenges.push({ round: rounds, freshProbes: challenged.fresh.length, mismatches });
+      challenges.push({ round: rounds, modelHash: leader.score.modelHash, freshProbes: challenged.fresh.length, mismatches });
       if (unstable()) return 'TARGET_NONDETERMINISTIC';
       rank([]);
       announce();
       await journal.checkpoint();
+      // After a halting failure no further model call is spent on a target that will not be asked.
+      const stoppedHere = haltCode();
+      if (stoppedHere !== null) return stoppedHere;
       const current = leading();
       // With no mismatch anywhere there is nothing to revise, and none is forced.
       if (mismatches === 0 && (current?.score.mismatches.length ?? 0) === 0) return null;
@@ -444,7 +463,10 @@ export async function runQuoteInference(dependencies: QuoteRunDependencies): Pro
   const exploring = createBrowser('TRAIN');
   let cause: string | null;
   try {
-    cause = await infer(exploring);
+    const stopped = await infer(exploring);
+    // A refusal is remembered even when the loop ended for another reason, or for none.
+    const seen = haltCode();
+    cause = isTargetRefusal(seen) ? seen : (stopped ?? seen);
   } finally {
     await exploring.close();
   }
@@ -462,7 +484,7 @@ export async function runQuoteInference(dependencies: QuoteRunDependencies): Pro
     total: chosen.score.total,
   };
   // A target that refused or throttled is not approached again with a new session (docs/08).
-  if (cause === 'TARGET_BLOCKED' || cause === 'TARGET_RATE_LIMITED') return finish('PARTIAL', cause);
+  if (isTargetRefusal(cause)) return finish('PARTIAL', cause);
   const remaining = limits.durationMs - (now() - startedAt);
   if (remaining <= 0) return finish('PARTIAL', 'DEADLINE_EXCEEDED');
 

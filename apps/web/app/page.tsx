@@ -155,7 +155,6 @@ export default async function HomePage() {
                 </li>
                 <li>{DOCUMENTED_LIMITS.manualComparisons} manual comparisons after a run</li>
                 <li>One run at a time across all visitors</li>
-                <li>2 new runs an hour per browser session, and 6 runs a day per network</li>
               </ul>
             </div>
             <div>

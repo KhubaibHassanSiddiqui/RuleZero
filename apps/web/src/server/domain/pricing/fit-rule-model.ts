@@ -22,6 +22,30 @@ export interface RuleFit extends Assessment<ValidRuleModel> {
   readonly values: number;
 }
 
+/**
+ * A cheap look before a candidate is validated and scored in full: it must keep every matched row and
+ * explain enough more. It rejects at the first lost row, which is where most candidates end, so the
+ * search finds exactly what scoring every candidate in full would find, only sooner.
+ */
+function promising(candidate: RuleModel, matched: readonly SuccessfulObservation[], missed: readonly SuccessfulObservation[]) {
+  const model = candidate as ValidRuleModel;
+  const explains = (row: SuccessfulObservation) => {
+    try {
+      return evaluateRuleModel(model, row.input).finalCents === row.actualCents;
+    } catch (error) {
+      if (error instanceof PriceOutOfRangeError) return false;
+      throw error;
+    }
+  };
+  if (!matched.every(explains)) return false;
+  let gained = 0;
+  for (const row of missed) {
+    if (explains(row)) gained += 1;
+    if (gained >= MIN_ROWS_FOR_VALUE_CHANGE) return true;
+  }
+  return false;
+}
+
 function assessor(rows: readonly SuccessfulObservation[]) {
   return (candidate: unknown): Assessment<ValidRuleModel> | null => {
     const parsed = parseRuleModel(candidate);
@@ -120,7 +144,10 @@ function valueChange(
     if (error instanceof PriceOutOfRangeError) return null;
     throw error;
   }
+  const kept = rows.filter((row) => current.matched.has(row.id));
+  const missed = rows.filter((row) => !current.matched.has(row.id));
   for (const option of options) {
+    if (!promising(option.candidate, kept, missed)) continue;
     const found = assess(option.candidate);
     if (!found || found.matched.size < current.matched.size + MIN_ROWS_FOR_VALUE_CHANGE) continue;
     if (![...current.matched].every((id) => found.matched.has(id))) continue;

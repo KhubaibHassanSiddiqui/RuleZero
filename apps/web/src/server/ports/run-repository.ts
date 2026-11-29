@@ -216,8 +216,6 @@ export interface RunEvidence extends RunEventsPage {
 export interface RunRepository {
   /** Fixed-window limit for an owner and for everyone, for requests that read nothing else. */
   rate(ownerHash: string, rule: RateRule): Promise<'OK' | 'RATE_LIMIT' | RepositoryFailure>;
-  /** Whether that owner's count in this window still has room. It counts nothing. */
-  rateAvailable(ownerHash: string, rule: RateRule): Promise<'OK' | 'RATE_LIMIT' | RepositoryFailure>;
   create(request: CreateRun): Promise<CreateOutcome>;
   /** Admission through the ledger's own accounting, together with the run's state. */
   admit(request: AdmitRequest, execution: AdmitExecution): Promise<Admission>;

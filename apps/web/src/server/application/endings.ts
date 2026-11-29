@@ -1,4 +1,5 @@
 // The two events that end a run, and the limitations a finished run states about itself.
+import { listingAt } from '../../shared/target-catalog';
 import { runEventSchema, type TerminalStatus } from '../domain/run/events';
 import { MAX_LIMITATION_CHARS } from '../domain/run/snapshot';
 import { LOW_MATCH_BELOW, MIN_SUFFICIENT_COMPARISONS, type VerificationSummary } from '../domain/run/verification';
@@ -28,13 +29,28 @@ export const BASE_LIMITATIONS: readonly string[] = Object.freeze([
   'Agreement on sampled inputs does not prove that a model equals the target.',
 ]);
 
-export const INTERRUPTED_LIMITATIONS: readonly string[] = Object.freeze([
-  ...BASE_LIMITATIONS,
-  'The execution stopped without finishing. The stored evidence is incomplete and the run is not resumed.',
-]);
+const APPLICATION_AGREEMENT = 'Agreement on sampled inputs does not prove that a model equals the application.';
 
-export function finalLimitations(statement: string | null, verification: VerificationSummary | null): string[] {
-  const notes = [...BASE_LIMITATIONS];
+/** A registered application's runs state its own disclosures, never the first form's. */
+export const registeredLimitations = (disclosures: readonly string[]): string[] => [...disclosures, APPLICATION_AGREEMENT];
+
+/** What holds for every run on a target. */
+export function baseLimitations(targetUrl: string): readonly string[] {
+  const listing = listingAt(targetUrl);
+  return listing ? registeredLimitations(listing.disclosures) : BASE_LIMITATIONS;
+}
+
+export const interruptedLimitations = (targetUrl: string): readonly string[] => [
+  ...baseLimitations(targetUrl),
+  'The execution stopped without finishing. The stored evidence is incomplete and the run is not resumed.',
+];
+
+export function finalLimitations(
+  statement: string | null,
+  verification: VerificationSummary | null,
+  base: readonly string[] = BASE_LIMITATIONS,
+): string[] {
+  const notes = [...base];
   if (statement !== null) notes.push(statement);
   if (verification === null) notes.push('No independent verification was completed.');
   else if (!verification.sufficientEvidence) {

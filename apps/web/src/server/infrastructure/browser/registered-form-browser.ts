@@ -10,7 +10,7 @@ import { abortCode, BrowserFailure, type FailureCode } from '../../domain/experi
 import { MAX_DURATION_MS, type ObservationPhase } from '../../domain/experiment/observation';
 import { emptyCounters, openGuardedSession, type GuardedSession, type NetworkCounters } from './guarded-session';
 import { launchBrowser } from './launch';
-import { CLOSE_TIMEOUT_MS, settledWithin } from './playwright-browser';
+import { ABORT_GRACE_MS, CLOSE_TIMEOUT_MS, settledWithin } from './playwright-browser';
 import type { TargetRef } from './target';
 
 const NAVIGATION_TIMEOUT_MS = 10_000;
@@ -53,6 +53,8 @@ export interface RegisteredFormBrowserOptions {
   readonly phase: ObservationPhase;
   readonly launch?: () => Promise<Browser>;
   readonly now?: () => number;
+  /** After an abort has closed the browser, how long the operation in progress may take to notice. */
+  readonly abortGraceMs?: number;
 }
 
 export class RegisteredFormBrowser {
@@ -63,6 +65,8 @@ export class RegisteredFormBrowser {
   #session: GuardedSession | undefined;
   #pending: Promise<unknown> | undefined;
   #closing: Promise<void> | undefined;
+  /** An aborted session starts no browser again, even one whose launch was already under way. */
+  #aborted = false;
 
   constructor(options: RegisteredFormBrowserOptions) {
     this.#options = options;
@@ -123,12 +127,26 @@ export class RegisteredFormBrowser {
   /** Reduces every error to a code, and closes the browser as soon as the signal aborts. */
   async #guarded<T>(signal: AbortSignal, stage: string, work: () => Promise<T>): Promise<T> {
     if (signal.aborted) throw new BrowserFailure(abortCode(signal), stage);
+    let graceTimer: ReturnType<typeof setTimeout> | undefined;
+    let giveUp: (reason: BrowserFailure) => void = () => undefined;
+    // Closing normally makes the operation fail by itself. A hung browser may never answer it.
+    const abandoned = new Promise<never>((_resolve, reject) => {
+      giveUp = reject;
+    });
     const abort = () => {
-      void this.#dispose();
+      this.#aborted = true;
+      void this.#dispose().then(() => {
+        graceTimer = setTimeout(() => {
+          giveUp(new BrowserFailure(abortCode(signal), stage));
+        }, this.#options.abortGraceMs ?? ABORT_GRACE_MS);
+      });
     };
     signal.addEventListener('abort', abort, { once: true });
     try {
-      return await work();
+      const running = work();
+      // Abandoned work may still fail later; that failure is already accounted for.
+      running.catch(() => undefined);
+      return await Promise.race([running, abandoned]);
     } catch (error) {
       if (isAborted(signal)) throw new BrowserFailure(abortCode(signal), stage);
       if (this.#session?.watch.violated()) throw new BrowserFailure('TARGET_BLOCKED', stage);
@@ -137,6 +155,7 @@ export class RegisteredFormBrowser {
       if (error instanceof Error && error.name === 'TimeoutError') throw new BrowserFailure('TARGET_TIMEOUT', stage);
       throw new BrowserFailure('TARGET_UNSUPPORTED', stage);
     } finally {
+      clearTimeout(graceTimer);
       signal.removeEventListener('abort', abort);
     }
   }
@@ -153,6 +172,10 @@ export class RegisteredFormBrowser {
       throw new BrowserFailure('LAUNCH_FAILED', 'launch');
     } finally {
       this.#pending = undefined;
+    }
+    if (this.#aborted) {
+      await settledWithin(browser.close(), CLOSE_TIMEOUT_MS);
+      throw new BrowserFailure('BROWSER_CLOSED', 'launch');
     }
     this.#browser = browser;
     this.#session = await openGuardedSession(browser, this.#options.ref, {

@@ -47,13 +47,6 @@ local ownerLimit, globalLimit, window = tonumber(ARGV[1]), tonumber(ARGV[2]), to
   "return 'OK'",
 );
 
-// Reads one counter and writes nothing: whether it still has room.
-// KEYS: rateOwner  ARGV: ownerLimit
-export const RATE_AVAILABLE_SCRIPT = `
-if tonumber(redis.call('GET', KEYS[1]) or '0') >= tonumber(ARGV[1]) then return 'RATE_LIMIT' end
-return 'OK'
-`;
-
 // KEYS: idem, queue, doc, rateOwner, rateGlobal
 // ARGV: runId, requestHash, ttlSeconds, ownerLimit, globalLimit, windowSeconds, then doc field pairs
 export const CREATE_SCRIPT = script(

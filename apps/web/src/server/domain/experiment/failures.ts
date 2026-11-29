@@ -49,6 +49,10 @@ const HALTING: ReadonlySet<FailureCode> = new Set([
   'DEADLINE_EXCEEDED',
 ]);
 
+/** The target itself refused or throttled the session: it is asked nothing further (docs/08). */
+export const isTargetRefusal = (code: string | null): boolean =>
+  code === 'TARGET_BLOCKED' || code === 'TARGET_RATE_LIMITED';
+
 /** Applies to the final attempt, so a timeout here is one that its retry did not clear. */
 export const isHaltingFailure = (code: FailureCode): boolean => HALTING.has(code);
 

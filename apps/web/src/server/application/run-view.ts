@@ -3,7 +3,7 @@ import type { RunSnapshot } from '../domain/run/snapshot';
 import { runSnapshotSchema, withoutCost } from '../domain/run/snapshot';
 import { isActiveStatus } from '../domain/run/state';
 import type { ReconcileOutcome, RunRepository, StoredRun } from '../ports/run-repository';
-import { BASE_LIMITATIONS, endingFor, INTERRUPTED_LIMITATIONS } from './endings';
+import { baseLimitations, endingFor, interruptedLimitations } from './endings';
 
 /** The server-side record never leaves as it is: this names every field that may. */
 export function toSnapshot(run: StoredRun, publicTargetUrl: string): RunSnapshot {
@@ -28,7 +28,7 @@ export function toSnapshot(run: StoredRun, publicTargetUrl: string): RunSnapshot
     modelHash: run.modelHash,
     verification: run.verification,
     manualRemaining: Math.max(0, allowed - run.manualUsed),
-    limitations: run.limitations.length > 0 ? run.limitations : BASE_LIMITATIONS,
+    limitations: run.limitations.length > 0 ? run.limitations : [...baseLimitations(run.targetUrl)],
     errorCode: run.errorCode,
   });
 }
@@ -57,7 +57,7 @@ export async function reconcileRun(
       cancelled: ending('CANCELLED'),
       partial: ending('PARTIAL'),
       failed: ending('FAILED'),
-      limitations: INTERRUPTED_LIMITATIONS,
+      limitations: interruptedLimitations(run.targetUrl),
     });
   };
   const first = await attempt(run.latestSeq);

@@ -44,7 +44,6 @@ import type { TargetRef } from '../browser/target';
 import { createRunLedger, contestKeyPrefix } from '../redis/run-ledger';
 import { createRunRepository } from '../redis/run-repository';
 import { requestRandomChallenge } from '../challenge/client';
-import { clientAddress } from './client-address';
 import { errorBody, failure, isJsonRequest, readJsonBody, reply, type ErrorCode } from './responses';
 import { keyedHash, newOwnerId, openSession, sealSession, sessionConfig, sessionCookie } from './session';
 
@@ -76,12 +75,13 @@ const perMinute = (route: string, ownerLimit: number, globalLimit: number): Rate
 });
 
 /**
- * Per session, and for everyone. docs/08 sets the session creation limit. The shared limits are not
- * what protects money (the ledger's caps do): they are set well above what one network may send, so
- * that a single source cannot use them up and lock everyone else out.
+ * Per session, and for everyone. There is no limit per network address (owner decision 2026-11-30:
+ * judges may share one network and may run as often as they like), and a session may create as many
+ * runs as everyone together. These limits do not protect money; the ledger's call caps and the one
+ * execution at a time are what bound spending.
  */
 export const RATE_RULES = {
-  create: perHour('create', 2, 100),
+  create: perHour('create', 100, 100),
   execute: perMinute('execute', 6, 300),
   read: perMinute('read', 90, 3_000),
   cancel: perMinute('cancel', 10, 300),
@@ -89,26 +89,6 @@ export const RATE_RULES = {
   challengeBurst: { route: 'challenge', ownerLimit: 5, globalLimit: 150, windowSeconds: 600 },
   challengeHour: perHour('challenge-hour', 30, 150),
 } as const satisfies Record<string, RateRule>;
-
-/** A shared limit that is never the one that refuses: only the address's own count matters. */
-const NO_SHARED_LIMIT = 1_000_000_000;
-const perAddress = (route: string, limit: number, windowSeconds: number): RateRule => ({
-  route,
-  ownerLimit: limit,
-  globalLimit: NO_SHARED_LIMIT,
-  windowSeconds,
-});
-
-/**
- * Per network address, because a new session costs nothing. Judges behind one shared address share
- * these. Windows are fixed, so the daily one starts again at midnight UTC. `runAddress` counts
- * admitted runs only: it is what one network may take of the run allowance.
- */
-export const ADDRESS_RULES = {
-  challenge: perAddress('ip-challenge', 10, 3_600),
-  create: perAddress('ip-create', 10, 3_600),
-  run: perAddress('ip-run', 6, 86_400),
-} as const;
 
 /** The invocation of a comparison is short: its lease outlives the route's `maxDuration`. */
 export const COMPARE_TIMEOUT_MS = 45_000;
@@ -175,18 +155,6 @@ async function limited(context: Context, ownerHash: string, rule: RateRule): Pro
   return outcome === 'OK' ? null : failure(outcome);
 }
 
-/** The keyed hash of the caller's network, or null where no address can be trusted. */
-const addressOf = ({ env, hosted }: Context, request: Request): string | null => {
-  const address = clientAddress(request.headers, hosted);
-  return address === null ? null : keyedHash(sessionConfig(env).key, 'address', address);
-};
-
-/** Checked and counted before any shared counter, so a refused network uses up nobody else's. */
-async function addressLimited(context: Context, request: Request, rule: RateRule): Promise<Response | null> {
-  const address = addressOf(context, request);
-  return address === null ? null : limited(context, address, rule);
-}
-
 /** A registered application's address is public; a LegacyMart link holds a token and is redacted. */
 const publicUrl = (context: Context, run: StoredRun) => {
   const entry = registeredTargetAt(run.targetUrl);
@@ -243,8 +211,6 @@ export function handleCreateChallenge(source: EnvSource, dependencies: ApiDepend
     if (!mutation.ok) return mutation.response;
     const ownerHash = ownerOf(context, request);
     if (ownerHash === null) return sessionRequired();
-    const crowded = await addressLimited(context, request, ADDRESS_RULES.challenge);
-    if (crowded) return crowded;
     for (const rule of [RATE_RULES.challengeBurst, RATE_RULES.challengeHour]) {
       const refused = await limited(context, ownerHash, rule);
       if (refused) return refused;
@@ -277,8 +243,6 @@ export function handleCreateRun(source: EnvSource, dependencies: ApiDependencies
         return failure('INVALID_INPUT', { message: 'The challenge link is not an accepted target.' });
       }
     }
-    const crowded = await addressLimited(context, request, ADDRESS_RULES.create);
-    if (crowded) return crowded;
     const requestHash = keyedHash(sessionConfig(context.env).key, 'create', `${mode}|${targetUrl}`);
     // Assigned by the server. A refused attempt wrote nothing, so a second one may reuse it.
     const runId = randomUUID();
@@ -391,14 +355,6 @@ export function handleExecute(source: EnvSource, dependencies: ApiDependencies) 
       return failure('NOT_READY');
     }
 
-    // Looked at here, counted only once the run is admitted: a busy or refused attempt costs the
-    // network nothing. One lease at a time keeps two admissions from passing this look together.
-    const address = addressOf(context, request);
-    if (address !== null) {
-      const room = await context.repository.rateAvailable(address, ADDRESS_RULES.run);
-      if (room !== 'OK') return failure(room);
-    }
-
     const limits = effectiveLimits(context.env, policy);
     const ledger = createRunLedger(context.runner, contestKeyPrefix(context.env.CONTEST_NAMESPACE));
     const startedAt = dependencies.now();
@@ -421,11 +377,6 @@ export function handleExecute(source: EnvSource, dependencies: ApiDependencies) 
       const again = await readRun(context, runId, ownerHash, null);
       return again.outcome === 'OK' ? standing(again.value.run) : failure(again.outcome);
     }
-    // The run is admitted and goes ahead either way; a count that could not be stored is only logged.
-    if (address !== null && (await context.repository.rate(address, ADDRESS_RULES.run)) === 'STORAGE_UNAVAILABLE') {
-      dependencies.log(JSON.stringify({ event: 'address_count_failed' }));
-    }
-
     const result = await executeRun({
       repository: context.repository,
       lease: opened.run.lease,

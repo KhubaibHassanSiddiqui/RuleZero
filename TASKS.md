@@ -57,7 +57,8 @@ Read CLAUDE.md and PROMPT.md. Only check tasks with actual evidence. G0–G5 in 
 
 ## Phase 6 — release hardening (3h)
 See IMPLEMENTATION_STATUS.md "Phase 6 task state" (2026-11-30). A task is checked only when all of its evidence exists. At `7ff0e63` neither app's source tree holds a route named in P6.0; P6.0 stays unchecked until the deployment is checked and the owner confirms privately that the obsolete variables are deleted.
-- [ ] P6.0 **Blocking:** remove the Phase 0 diagnostic routes, their token gate and dependent tests; delete `SPIKE_TOKEN` from Vercel. No release while `apps/web/app/api/spike/` exists.
+- [x] P6.0 **Blocking:** remove the Phase 0 diagnostic routes, their token gate and dependent tests; delete `SPIKE_TOKEN` from Vercel. No release while `apps/web/app/api/spike/` exists.
+  - Evidence (2026-11-30): no tracked file under a removed route; 9 removed routes answered 404 on `b3a6176`; the owner confirmed in Vercel that the obsolete variables are gone (owner-reported).
   - Includes the temporary Phase 3 owner pause exception, its `OWNER_RUN_*` variables and any paid entry point.
   - Phase 4: this code is removed from the working tree (owner decision D14), deployed; the hosted checks got 404 for the removed routes they probe.
   - Includes the Phase 2 diagnostics: the adapter route, `apps/target/app/api/diagnostics/`, `TARGET_DIAGNOSTICS` and the verifier (full list in IMPLEMENTATION_STATUS.md "Release blockers").

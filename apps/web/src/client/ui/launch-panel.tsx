@@ -232,7 +232,8 @@ export function LaunchPanel({ targetOrigin }: Readonly<{ targetOrigin: string | 
             Start Discovery
           </button>
           <p id="instant-note" className="muted">
-            Starts one real run. It usually takes 1 to 2 minutes. Limits: 2 new runs an hour per browser, 6 a day per network.
+            Starts one real run. It usually takes 1 to 2 minutes. One run goes at a time, so if one is already running,
+            try again when it ends.
           </p>
         </article>
 

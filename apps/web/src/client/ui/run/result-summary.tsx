@@ -16,7 +16,7 @@ const MEANING: Readonly<Record<VerdictKind, string>> = {
   none: 'Nothing here shows how well any rules match, because no unseen input was tested.',
   'no-valid': 'No test input got a price from the application, so accuracy is unknown rather than zero.',
   insufficient: 'Too few test inputs got a price to support a result.',
-  'low-match': 'Too many test prices differ, so do not rely on these rules. Every miss is listed in the test results.',
+  'low-match': 'Too many test prices differ, so do not rely on these rules.',
   'incomplete-agreement': 'Most tested prices agree, but the run did not finish all of its work.',
   'agreed-on-sample': 'The tested prices agree well. This is evidence about those inputs, not proof for every input.',
 };
@@ -46,6 +46,8 @@ export function ResultSummary({
   const kind = verdictOf(snapshot.status, summary);
   const { tone } = verdictText(kind, summary);
   const frozen = snapshot.frozenModel !== null;
+  /** Whether any unseen input was actually compared: a cancel or a deadline can leave none. */
+  const tested = (summary?.valid ?? 0) > 0;
   const open = (tab: TabId, label: string, primary = false) => (
     <button
       type="button"
@@ -69,7 +71,11 @@ export function ResultSummary({
         <>
           <ol>
             <li>Read the discovered pricing rules.</li>
-            <li>See how they were tested on inputs the agents never saw, including every miss.</li>
+            <li>
+              {tested
+                ? 'See how they were tested on inputs the agents never saw.'
+                : 'No unseen input was tested, so treat these rules as unverified.'}
+            </li>
             <li>Copy or download them as C#, TypeScript, Python or Java.</li>
             <li>
               {snapshot.manualRemaining > 0
@@ -79,7 +85,7 @@ export function ResultSummary({
           </ol>
           <div className="buttons">
             {open('models', 'See the rules', true)}
-            {open('verification', 'See the test results')}
+            {tested ? open('verification', 'See the test results') : null}
             {open('code', 'Get the code')}
             {snapshot.manualRemaining > 0 ? open('compare', 'Try your own input') : null}
           </div>

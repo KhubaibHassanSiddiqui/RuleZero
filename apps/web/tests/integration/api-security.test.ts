@@ -206,24 +206,25 @@ describe('ownership', () => {
 });
 
 describe('abuse limits', () => {
-  it('limits creation per owner, and globally however many sessions are made', async () => {
+  it('lets one session create many runs, and still limits creation for everyone together', async () => {
     const harness = createApiHarness();
     const one = await signedIn(harness);
-    for (let index = 0; index < 2; index += 1) await one.cancel(await one.queued());
-    const third = await one.create();
-    expect(third.status).toBe(429);
-    expect(errorOf(third.json)).toMatchObject({ code: 'RATE_LIMIT' });
-    let created = 2;
-    for (let index = 0; index < 105; index += 1) {
+    // Judges may run as often as they like: one session is not held to a couple of runs an hour.
+    for (let index = 0; index < 8; index += 1) await one.cancel(await one.queued());
+    let created = 8;
+    for (let index = 0; index < 100; index += 1) {
       const fresh = await signedIn(harness);
       if ((await fresh.create()).status === 202) created += 1;
     }
     expect(created).toBe(100);
+    const over = await (await signedIn(harness)).create();
+    expect(errorOf(over.json)).toMatchObject({ code: 'RATE_LIMIT' });
   }, 60_000);
 
   it('keeps every shared limit above what one session may send', () => {
     expect(Object.values(RATE_RULES).map((rule) => [rule.route, rule.ownerLimit, rule.globalLimit])).toEqual([
-      ['create', 2, 100],
+      // A session may create as many runs as everyone together (owner decision, docs/17).
+      ['create', 100, 100],
       ['execute', 6, 300],
       ['read', 90, 3_000],
       ['cancel', 10, 300],

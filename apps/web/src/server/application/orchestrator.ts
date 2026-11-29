@@ -10,7 +10,7 @@ import {
   type EvidenceContext,
 } from '../agents/context';
 import type { AgentRole } from '../config/models';
-import { abortCode } from '../domain/experiment/failures';
+import { abortCode, isTargetRefusal } from '../domain/experiment/failures';
 import { isSuccessful, type ObservationPhase, type SuccessfulObservation } from '../domain/experiment/observation';
 import type { UiSnapshot, WorkflowMapping } from '../domain/experiment/ui';
 import { predictCents } from '../domain/pricing/evaluate';
@@ -58,8 +58,6 @@ export function selectRepeats(rows: readonly SuccessfulObservation[], limit: num
     row ? [row.input] : [],
   );
 }
-
-const TARGET_REFUSALS: ReadonlySet<string> = new Set(['TARGET_BLOCKED', 'TARGET_RATE_LIMITED']);
 
 export const DEFAULT_RUN_LIMITS: RunLimits = {
   maxModelCalls: 12,
@@ -621,11 +619,17 @@ export async function runInference(dependencies: OrchestratorDependencies): Prom
         recordAttempt(null),
       );
       if (!result.ok || result.value.status === 'REJECTED') break;
-      submitted += 1;
-      if (result.value.stopReason !== null) {
-        inferenceStop ??= result.value.stopReason;
+      // Only what reached the form counts: a halted session attempts nothing.
+      const attempted = result.value.results.some((entry) => entry.observationIds.length > 0);
+      if (attempted) submitted += 1;
+      const { stopReason } = result.value;
+      if (stopReason !== null) {
+        // A refusal replaces any earlier reason, so that verification does not approach the target.
+        if (isTargetRefusal(stopReason)) inferenceStop = stopReason;
+        else inferenceStop ??= stopReason;
         break;
       }
+      if (!attempted) break;
     }
     if (submitted === 0) return;
     events.emit('warning', {
@@ -700,7 +704,7 @@ export async function runInference(dependencies: OrchestratorDependencies): Prom
     const tools = createExperimentTools(run, training);
     endedEarly = await infer(tools);
     // A target that refused or throttled this session is asked nothing further (docs/08).
-    if (endedEarly === null && !cancel.aborted && !TARGET_REFUSALS.has(stoppedBy())) {
+    if (endedEarly === null && !cancel.aborted && !isTargetRefusal(stoppedBy())) {
       await locateThresholds(tools);
     }
   } finally {
@@ -715,7 +719,7 @@ export async function runInference(dependencies: OrchestratorDependencies): Prom
   frozen = freeze();
   const cause = endedEarly ?? inferenceStop;
   // A target that refused or throttled a session is not approached again with a new one (docs/08).
-  if (cause !== null && TARGET_REFUSALS.has(cause)) return finish(hasEvidence ? 'PARTIAL' : 'FAILED', cause);
+  if (cause !== null && isTargetRefusal(cause)) return finish(hasEvidence ? 'PARTIAL' : 'FAILED', cause);
   const { snapshot, mapping } = seen;
   if (!frozen || !mapping || !snapshot) {
     return finish(hasEvidence ? 'PARTIAL' : 'FAILED', cause ?? 'NO_VALID_MODEL');
