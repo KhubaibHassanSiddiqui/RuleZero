@@ -13,6 +13,21 @@ Do not mark items done from planned work. No credentials, plaintext judge challe
 | 6 | **In progress: Stage B offline fixes done locally** (committed, not pushed or deployed); G3 and G5 not passed | — | See "Phase 6, Stage B" | See its "Still open" and the release blockers |
 | 7 | Not started | — | — | — |
 
+## Real model on the registered application (2026-11-29, owner-run, local app; run `a2964f5d`). Supersedes "any real model on this application" under "Not shown" below
+**Ended `PARTIAL` (`INTERRUPTED`), not a completed run.** Evidence type: real model and real independently hosted application, local app. **Not hosted evidence; G3 not passed.** The owner reports a power outage during the run. Source: the owner's exported JSON (kept outside the repository), rechecked offline with a separate evaluator, no model or target call.
+
+- **Timing and volume:** created 13:35:16Z, last submission 101 s later; marked ended at 13:48:06Z. 7 model calls recorded, round 2, 52 submissions, none failed. Token totals are not recorded. No full report was stored, so the export has no per-call records, rankings, challenge or revision lists.
+- **Revision:** the first candidate fitted 11 of 14; three counterexamples (all three reconfirmed). The second, with different rule operators, fitted 25 of 25 and was frozen. Its hash recomputes, and it matches all 28 training rows (25 distinct inputs, 3 repeats, no disagreement).
+- **Verification:** **24 of 24 exact** on distinct inputs, none used in training, all submitted after training. Above the minimum of 20; **fewer than the 30-input holdout size**, because the run was cut off. 49 of 300 possible inputs were observed in all, so this does not prove the model equals the application.
+- **Export gaps:** for this rule language, an interrupted run's top-level `verification` is `null` (the summary is in `run.verification`), and challenge probes are labelled `experiment`. Not changed.
+- **Shared counters (owner-run read-only script against real Redis, owner-supplied output):** development calls 28 of 58, total 28 of 178, no judging calls recorded; 53 target attempts (52 stored observations; the extra one is presumably the attempt in flight when the run stopped). No active lease; the Redis pause flag is not set (the hosted pause is checked separately through health). 28 is consistent with the earlier 16 plus this run's **full 12-call envelope**, as designed. The run's own record shows 7 used calls; the script printed them as `null` and misplaced the number because of its own parsing bug. 30 development calls remain, enough for two more full envelopes. Call counts do not show affordability: balance and key expiry are still the owner's private check.
+
+## Phase 6, Stage C: firewall checks (2026-11-29, hosted while paused, nonpaid)
+The owner published three rules: a web execute/compare restriction to the owner's addresses, and per-address limits of 240 (web) and 600 (LegacyMart) API requests per 60 s.
+- **Allowed network:** both health checks 200 (web paused); execute and compare reach the app. First 429 near request 221 on web (earlier probes counted) and 601 on LegacyMart; web recovered after 65 s. Capitalised `/API/` paths are limited too; pages outside `/api/` load.
+- **Other network (owner-run on a hotspot, owner-supplied output):** health 200 paused; **all 9 spellings of execute and compare refused by the firewall** (403, `deny`, not answered by the app). Vercel routes these paths case-insensitively, so capitalised spellings matter.
+- **Not tested:** IPv6; whether older deployment URLs require login.
+
 ## Multi-target support (2026-11-29, branch `feature/multi-target`; **local only: not committed to `main`, pushed or deployed**)
 **Committed on the branch with owner approval: the commit that adds this line.**
 Owner-approved supplementary requirement (decisions: MIT browser-only applications; one proven end to end first; caps unchanged, with any transfer from judging only in steps of 12, at most 24, at least 96 judging calls kept; every paid run approved separately). `main` stays at `7bf3fb1`.
