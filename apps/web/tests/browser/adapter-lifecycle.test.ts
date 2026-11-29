@@ -90,22 +90,40 @@ describe.each([
 ])('a whole session with %s', (_label, args) => {
   it('submits, recovers from a failure, and leaves no browser behind', async () => {
     const launch = tracked(() => chromium.launch({ headless: true, args }));
-    const outcomes = await withBrowser(
-      new PlaywrightBrowser({ target: form.target(), phase: 'TRAIN', launch }),
-      async (session) => {
-        await session.inspect(live());
-        await session.configure(FORM_MAPPING);
-        const seen = [];
-        for (const dollars of [10, 25, 25]) seen.push(await session.execute(input({ amountCents: dollars * 100 }), live()));
-        form.behaviour.failures = 1;
-        seen.push(await session.execute(input(), live()));
-        seen.push(await session.execute(input({ amountCents: 50_000 }), live()));
-        return seen;
-      },
-    );
-    expect(outcomes.map((o) => o.actualCents)).toEqual([1_000, 2_500, 2_500, null, 50_000]);
-    expect(started).toHaveLength(1);
-    expect(stillOpen()).toBe(0);
+    const browserSession = new PlaywrightBrowser({ target: form.target(), phase: 'TRAIN', launch });
+    // Shown only when an assertion fails. This sequence has failed intermittently with BROWSER_CLOSED.
+    const trace: string[] = [];
+    const outcomes = await withBrowser(browserSession, async (session) => {
+      await session.inspect(live());
+      await session.configure(FORM_MAPPING);
+      let submitted = 0;
+      const submit = async (values: ReturnType<typeof input>) => {
+        const outcome = await session.execute(values, live());
+        const { launches, browserOpen, pagesOpened, pagesOpen } = browserSession.diagnostics();
+        submitted += 1;
+        trace.push(
+          `submission ${submitted} was ${outcome.errorCode ?? outcome.status} after ${outcome.durationMs} ms; ` +
+            `launches=${launches} browserOpen=${browserOpen} pagesOpen=${pagesOpen} pagesOpened=${pagesOpened}`,
+        );
+        if (outcome.errorCode === 'BROWSER_CLOSED') {
+          // A browser on its way down can still read as connected at once, so look again before the
+          // next submission replaces it. Still connected then suggests that only the page was lost.
+          await new Promise((resolve) => setTimeout(resolve, 500));
+          trace.push(`  500 ms later: browser connected=${started.at(-1)?.isConnected()}`);
+        }
+        return outcome;
+      };
+      const seen = [];
+      for (const dollars of [10, 25, 25]) seen.push(await submit(input({ amountCents: dollars * 100 })));
+      form.behaviour.failures = 1;
+      seen.push(await submit(input()));
+      seen.push(await submit(input({ amountCents: 50_000 })));
+      return seen;
+    });
+    const report = [...trace, `browsers launched: ${started.length}`].join('\n');
+    expect(outcomes.map((o) => o.actualCents), report).toEqual([1_000, 2_500, 2_500, null, 50_000]);
+    expect(started, report).toHaveLength(1);
+    expect(stillOpen(), report).toBe(0);
   });
 });
 
