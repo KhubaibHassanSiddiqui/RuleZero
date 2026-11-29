@@ -14,10 +14,12 @@ import { abortCode } from '../domain/experiment/failures';
 import { isSuccessful, type ObservationPhase, type SuccessfulObservation } from '../domain/experiment/observation';
 import type { UiSnapshot, WorkflowMapping } from '../domain/experiment/ui';
 import { predictCents } from '../domain/pricing/evaluate';
+import { fitRuleThresholds } from '../domain/pricing/fit-rule-thresholds';
 import { inputFingerprint, type ExperimentInput } from '../domain/pricing/experiment-input';
 import type { ValidRuleModel } from '../domain/pricing/rule-model';
-import type { CandidateProposal, RankedCandidate, Ranking } from '../domain/pricing/scoring';
+import { rankCandidates, type CandidateProposal, type RankedCandidate, type Ranking } from '../domain/pricing/scoring';
 import type { RunEvent, TerminalStatus } from '../domain/run/events';
+import { adjustmentNote, MAX_RECORDED_CANDIDATES } from '../domain/threshold-fit';
 import type { BrowserPort } from '../ports/browser';
 import { createAgentSession, type DispatchRecord } from './agent-session';
 import type { AttemptRecord } from './evidence-log';
@@ -208,6 +210,8 @@ export async function runInference(dependencies: OrchestratorDependencies): Prom
   let inferenceStop: string | null = null;
   let rounds = 0;
   let adversarialFresh = 0;
+  /** The candidate code made by moving thresholds, if it made one. */
+  let adjustment: { readonly candidateId: string; readonly moves: number } | null = null;
   /** What discovery established. Verification requires the same form and mapping. */
   const seen: { snapshot: UiSnapshot | null; mapping: WorkflowMapping | null } = { snapshot: null, mapping: null };
   /** Read through functions: both can change while an operation is awaited. */
@@ -317,6 +321,10 @@ export async function runInference(dependencies: OrchestratorDependencies): Prom
         residualCents: candidate.score.totalAbsoluteResidualCents,
       })),
     });
+    announceScores();
+  };
+
+  const announceScores = () => {
     for (const candidate of ranked) {
       events.emit('candidate_scored', {
         candidateId: idOf(candidate),
@@ -587,14 +595,42 @@ export async function runInference(dependencies: OrchestratorDependencies): Prom
     return null;
   }
 
+  /**
+   * Before freezing, code may move the strongest candidate's amount thresholds so that it also fits
+   * training rows it missed (docs/05). It sees training evidence only: no holdout input exists yet.
+   * No model and no target is called, and the candidate it makes is named as code's own.
+   */
+  async function adjust(): Promise<void> {
+    const parent = ranked[0];
+    if (!parent || parent.score.mismatches.length === 0 || candidates.size >= MAX_RECORDED_CANDIDATES) return;
+    const observations = run.evidence.observations('TRAIN');
+    const fit = fitRuleThresholds(parent.model, observations);
+    if (!fit) return;
+    const explained = parent.score.mismatches.map((entry) => entry.observationId).filter((id) => fit.matched.has(id));
+    const evidenceIds = [...new Set([...explained, ...parent.evidenceIds])].slice(0, 70);
+    const ranking = rankCandidates([{ model: fit.model, evidenceIds }, ...asProposals(ranked)], observations);
+    const top = ranking.ranked[0];
+    if (!top || top.proposalIndex !== 0 || candidates.has(top.score.modelHash)) return;
+    const record = { candidateId: newId(), modelHash: top.score.modelHash, model: top.model, round: rounds };
+    candidates.set(record.modelHash, { ...record, limitations: [] });
+    journal.candidate({ ...record, agentStatedLimitations: [] });
+    ranked = ranking.ranked;
+    adjustment = { candidateId: record.candidateId, moves: fit.moves };
+    events.emit('warning', { code: 'THRESHOLD_ADJUSTED', message: adjustmentNote(fit.moves) });
+    announceScores();
+    await journal.checkpoint();
+  }
+
   const freeze = (): FrozenRecord | null => {
     const best = ranked[0];
     if (!best) return null;
     const candidateId = idOf(best);
     const own = challenges.filter((entry) => entry.candidateId === candidateId && entry.freshProbes > 0);
     const probes = own.reduce((sum, entry) => sum + entry.freshProbes, 0);
-    const statement =
-      best.score.exactMatches < best.score.total
+    const code = adjustment?.candidateId === candidateId ? adjustment : null;
+    const statement = code
+      ? `${adjustmentNote(code.moves)} It matches ${best.score.exactMatches} of ${best.score.total} training observations and was not challenged afterwards.`
+      : best.score.exactMatches < best.score.total
         ? `Best available model; it matches ${best.score.exactMatches} of ${best.score.total} training observations.`
         : probes === 0
           ? 'This model was not challenged with new inputs of its own.'
@@ -627,6 +663,7 @@ export async function runInference(dependencies: OrchestratorDependencies): Prom
   const hasEvidence = successes().length > 0;
   // Two prices for one input: no model of this target means anything.
   if (run.nondeterministic) return finish(hasEvidence ? 'PARTIAL' : 'FAILED', 'TARGET_NONDETERMINISTIC');
+  await adjust();
   frozen = freeze();
   const cause = endedEarly ?? inferenceStop;
   // A target that refused or throttled a session is not approached again with a new one (docs/08).

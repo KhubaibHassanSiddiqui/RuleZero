@@ -8,7 +8,9 @@ import { createEvidenceAliases } from '../agents/context';
 import { abortCode, isHaltingFailure, isTransientFailure } from '../domain/experiment/failures';
 import type { ObservationPhase } from '../domain/experiment/observation';
 import { seededRng } from '../domain/pricing/holdout';
+import { fitQuoteThresholds } from '../domain/quote/fit-quote-thresholds';
 import {
+  hashQuoteModel,
   predictMinor,
   QuoteOutOfRangeError,
   quoteFingerprint,
@@ -19,6 +21,7 @@ import {
   type QuoteScore,
 } from '../domain/quote/quote';
 import { LOW_MATCH_BELOW } from '../domain/run/verification';
+import { adjustmentNote, MAX_RECORDED_CANDIDATES } from '../domain/threshold-fit';
 import type { QuoteAttempt } from '../infrastructure/browser/registered-form-browser';
 import { createAgentSession } from './agent-session';
 import type { AgentModel } from './budgeted-model';
@@ -91,6 +94,8 @@ export interface QuoteRunReport {
     readonly stopReason: string | null;
   } | null;
   readonly evidence: readonly QuoteEvidence[];
+  /** What this run did that a reader of its result must be told. */
+  readonly notes: readonly string[];
   readonly dispatches: ReturnType<ReturnType<typeof createAgentSession>['dispatches']>;
 }
 
@@ -131,6 +136,7 @@ export async function runQuoteInference(dependencies: QuoteRunDependencies): Pro
   const journal = dependencies.journal ?? NO_JOURNAL;
   const counterexamples: QuoteRunReport['counterexamples'][number][] = [];
   const challenges: QuoteRunReport['challenges'][number][] = [];
+  const notes: string[] = [];
   let best: { model: ValidQuoteModel; score: QuoteScore } | null = null;
   let frozen: QuoteRunReport['frozen'] = null;
   let verification: QuoteRunReport['verification'] = null;
@@ -158,6 +164,7 @@ export async function runQuoteInference(dependencies: QuoteRunDependencies): Pro
     frozen,
     verification,
     evidence,
+    notes,
     dispatches: session.dispatches(),
   });
 
@@ -408,6 +415,29 @@ export async function runQuoteInference(dependencies: QuoteRunDependencies): Pro
     return null;
   }
 
+  /**
+   * Before freezing, code may move the strongest candidate's number thresholds so that it also fits
+   * training rows it missed (docs/05). It sees training evidence only: no holdout input exists yet.
+   */
+  async function adjust(): Promise<void> {
+    const parent = leading();
+    if (!parent || parent.score.mismatches.length === 0 || candidates.size >= MAX_RECORDED_CANDIDATES) return;
+    const fit = fitQuoteThresholds(parent.model, domain, [...training.values()]);
+    if (!fit) return;
+    const modelHash = hashQuoteModel(fit.model);
+    if (candidates.has(modelHash)) return;
+    rank([fit.model]);
+    if (leading()?.score.modelHash !== modelHash) return;
+    const record = { candidateId: randomUUID(), modelHash, model: fit.model, round: rounds };
+    candidates.set(modelHash, record);
+    journal.candidate({ ...record, agentStatedLimitations: [] });
+    const note = adjustmentNote(fit.moves);
+    notes.push(`${note} The adjusted model was not challenged afterwards.`);
+    events.emit('warning', { code: 'THRESHOLD_ADJUSTED', message: note });
+    announce();
+    await journal.checkpoint();
+  }
+
   events.emit('run_started', { mode: 'ui' });
   stage('DISCOVERING');
   await journal.checkpoint();
@@ -422,6 +452,7 @@ export async function runQuoteInference(dependencies: QuoteRunDependencies): Pro
   const hasEvidence = training.size > 0;
   if (cancelled()) return finish('CANCELLED', 'CANCELLED');
   if (unstable()) return finish(hasEvidence ? 'PARTIAL' : 'FAILED', 'TARGET_NONDETERMINISTIC');
+  await adjust();
   const chosen = leading();
   if (!chosen) return finish(hasEvidence ? 'PARTIAL' : 'FAILED', cause ?? 'NO_VALID_MODEL');
   frozen = {

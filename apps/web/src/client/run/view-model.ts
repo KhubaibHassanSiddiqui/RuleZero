@@ -106,6 +106,8 @@ export interface CandidateView {
   readonly afterCounterexample: boolean;
   readonly counterexamples: readonly CounterexampleView[];
   readonly frozen: boolean;
+  /** Made by code moving thresholds, not proposed by an agent. */
+  readonly adjustedByCode: boolean;
   /** Export only. */
   readonly modelHash: string | null;
   readonly limitations: readonly string[] | null;
@@ -136,8 +138,12 @@ export function candidatesOf(events: readonly RunEvent[], report: RunExport | nu
   /** Consecutive `candidate_scored` events come from one scoring of one evidence set. */
   let batch = 0;
   let inBatch = false;
+  /** The first model scored for the first time after this warning is the one code made. */
+  let adjusting = false;
+  const byCode = new Set<string>();
   for (const event of events) {
     if (event.type !== 'candidate_scored') {
+      if (event.type === 'warning' && event.payload.code === 'THRESHOLD_ADJUSTED') adjusting = true;
       inBatch = false;
       if (event.type === 'stage_changed') round = event.payload.round;
       if (event.type === 'counterexample') countered = true;
@@ -147,6 +153,10 @@ export function candidatesOf(events: readonly RunEvent[], report: RunExport | nu
     inBatch = true;
     const { candidateId, model, matches, valid, totalResidualCents, complexity, evidenceIds } = event.payload;
     const previous = drafts.get(candidateId);
+    if (adjusting && !previous) {
+      byCode.add(candidateId);
+      adjusting = false;
+    }
     drafts.set(candidateId, {
       model,
       score: { matches, total: valid, totalResidualCents, complexity, evidenceIds },
@@ -191,6 +201,7 @@ export function candidatesOf(events: readonly RunEvent[], report: RunExport | nu
       afterCounterexample: draft.afterCounterexample,
       counterexamples: counterexamples.filter((entry) => entry.candidateId === candidateId),
       frozen: frozenId !== null ? frozenId === candidateId : frozenModel !== null && sameModel(frozenModel, draft.model),
+      adjustedByCode: byCode.has(candidateId),
       modelHash: exported?.modelHash ?? null,
       limitations: exported?.agentStatedLimitations ?? null,
       challenges: (report?.challenges ?? []).filter((entry) => entry.candidateId === candidateId),

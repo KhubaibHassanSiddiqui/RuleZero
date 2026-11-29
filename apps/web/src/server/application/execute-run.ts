@@ -354,7 +354,11 @@ export async function executeRun(options: ExecuteRunOptions): Promise<ExecuteRes
     usage: clean && usage ? { ...usage } : unknownUsage(journal.usage),
     verification,
     limitations: quote
-      ? [...quote.disclosures, 'Agreement on sampled inputs does not prove that a model equals the application.']
+      ? [
+          ...quote.disclosures,
+          ...(quoted?.report.notes ?? []),
+          'Agreement on sampled inputs does not prove that a model equals the application.',
+        ]
       : finalLimitations(stored.frozen?.statement ?? null, verification),
     report: JSON.stringify(stored),
   });
