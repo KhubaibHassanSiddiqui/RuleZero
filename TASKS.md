@@ -53,7 +53,7 @@ Read CLAUDE.md and PROMPT.md. Only check tasks with actual evidence. G0–G5 in 
 - [x] P5B.2 Generated code tab, copy, single and ZIP downloads, honest verification states.
   - Evidence (local test doubles only): 11 UI tests and screenshots at 1440, 1024 and 390 px.
 - [ ] P5B.3 Parity and the gate green in CI on the pushed commit; unpaid hosted checks.
-  - Committed, not pushed. The CI parity step has never run.
+  - Pushed as `f09ccb6`: parity passed in CI, `ci` failed at `test:e2e` on a fault in one new UI test (key expiry); fixed locally, not yet in CI. GET-only hosted checks passed (IMPLEMENTATION_STATUS.md "Push of Phase 5B").
 
 ## Phase 6 — release hardening (3h)
 - [ ] P6.0 **Blocking:** remove the Phase 0 diagnostic routes, their token gate and dependent tests; delete `SPIKE_TOKEN` from Vercel. No release while `apps/web/app/api/spike/` exists.

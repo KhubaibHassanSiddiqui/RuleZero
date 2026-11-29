@@ -8,6 +8,7 @@ import { runExportSchema, type RunExport } from '../../apps/web/src/shared/contr
 import { PlaywrightBrowser } from '../../apps/web/src/server/infrastructure/browser/playwright-browser';
 import { readZip } from '../../apps/web/tests/fakes/read-zip';
 import type { ApiHarness } from '../../apps/web/tests/fakes/api-harness';
+import type { ScriptRunner } from '../../apps/web/src/server/ports/script-runner';
 import { falsifyAndRevise } from '../../apps/web/tests/fakes/scripted-agents';
 import { auditPage, CLEAN } from './audit';
 import { expect, gated, lowMatchScripts, openLanding, openTab, pasteAndStart, test, waitForOutcome } from './fixtures';
@@ -52,12 +53,45 @@ async function expectedFrom(page: Page): Promise<{ report: RunExport; files: rea
   return { report, files: all.files };
 }
 
-/** Everything that could show that the server did something. */
-const serverState = async (app: LocalApp, harness: ApiHarness) => ({
-  apiRequests: app.requests().length,
-  modelCalls: harness.requests.length,
-  storedKeys: (await harness.redis.keys('*')).sort(),
-});
+/** Counts every script the handlers run against the store: all their reads and writes are scripts. */
+function countedStore() {
+  let operations = 0;
+  return {
+    storage: (runner: ScriptRunner): ScriptRunner => ({
+      run: (script, keys, args) => {
+        operations += 1;
+        return runner.run(script, keys, args);
+      },
+    }),
+    operations: () => operations,
+  };
+}
+
+/**
+ * Everything that could show that the server did something. The stored keys are compared only for
+ * additions: keys with a lifetime, such as the 60 s rate window, disappear without any request.
+ * Only this harness's keys are read, because the emulated stores of a process share their data.
+ */
+async function serverState(app: LocalApp, harness: ApiHarness, store: ReturnType<typeof countedStore>) {
+  return {
+    apiRequests: app.requests().length,
+    modelCalls: harness.requests.length,
+    storeOperations: store.operations(),
+    keys: await harness.redis.keys(`${harness.prefix}*`),
+  };
+}
+
+async function expectUntouched(
+  before: Awaited<ReturnType<typeof serverState>>,
+  app: LocalApp,
+  harness: ApiHarness,
+  store: ReturnType<typeof countedStore>,
+): Promise<void> {
+  const { keys, ...after } = await serverState(app, harness, store);
+  const { keys: earlier, ...expected } = before;
+  expect(after).toEqual(expected);
+  expect(keys.filter((key) => !earlier.includes(key))).toEqual([]);
+}
 
 async function openFinished(page: Page, app: LocalApp): Promise<void> {
   await start(page, app);
@@ -69,10 +103,13 @@ async function openFinished(page: Page, app: LocalApp): Promise<void> {
 }
 
 test('the frozen model is shown, copied and downloaded in four languages without touching the server', async ({ page, app, reset, context }) => {
-  const harness = reset();
+  const store = countedStore();
+  const harness = reset({ storage: store.storage });
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await openFinished(page, app);
   const { report, files } = await expectedFrom(page);
+  // The run itself used the store through the counter, so a count that stays still means something.
+  expect(store.operations()).toBeGreaterThan(0);
   const verification = report.verification?.summary;
   const hash = report.frozen?.modelHash ?? '';
 
@@ -87,7 +124,7 @@ test('the frozen model is shown, copied and downloaded in four languages without
   await expect(panel(page)).toContainText('Translation does not change accuracy.');
   await expect(panel(page).getByRole('heading', { name: 'Known limitations of this run' })).toBeVisible();
 
-  const before = await serverState(app, harness);
+  const before = await serverState(app, harness, store);
   const sent: string[] = [];
   page.on('request', (request) => {
     if (!request.url().startsWith('blob:')) sent.push(`${request.method()} ${new URL(request.url()).pathname}`);
@@ -123,25 +160,27 @@ test('the frozen model is shown, copied and downloaded in four languages without
   }
 
   expect(sent).toEqual([]);
-  expect(await serverState(app, harness)).toEqual(before);
+  await expectUntouched(before, app, harness, store);
 
   // The evidence export still works from here, and only it asks the server.
   const again = await download(page, 'Download evidence (JSON)');
   expect(runExportSchema.parse(JSON.parse(again.bytes.toString('utf8'))).frozen?.modelHash).toBe(hash);
+  expect(store.operations()).toBeGreaterThan(before.storeOperations);
 });
 
 test('a kept result generates while live runs are paused', async ({ page, app, reset }) => {
-  const harness = reset();
+  const store = countedStore();
+  const harness = reset({ storage: store.storage });
   await openFinished(page, app);
   harness.env['RUNS_PAUSED'] = 'true';
   await openTab(page, 'Overview');
   await openTab(page, 'Generated code');
-  const before = await serverState(app, harness);
+  const before = await serverState(app, harness, store);
   await expect(viewer(page)).toContainText('public static class PricingRules');
   await choose(page, 'Python');
   await expect(viewer(page)).toContainText('def calculate_price(');
   expect((await download(page, 'Download all four (ZIP)')).bytes.length).toBeGreaterThan(1_000);
-  expect(await serverState(app, harness)).toEqual(before);
+  await expectUntouched(before, app, harness, store);
 });
 
 test('copy and download failures are said, and the source stays selectable', async ({ page, app }) => {
