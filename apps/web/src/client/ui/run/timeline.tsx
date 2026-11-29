@@ -6,6 +6,7 @@ import { memo, useLayoutEffect, useRef, useState } from 'react';
 import type { RunEvent } from '../../../shared/contract/events';
 import { formatShare, formatTime, shortId } from '../../format';
 import { inputLine, moneyLike, priceText } from '../../run/presentation';
+import { describeNote } from '../../run/notes';
 import { STATUS_LABELS } from '../../run/status';
 import type { CandidateView, Role, TimelineEntry } from '../../run/view-model';
 import { Chip, Empty, Icon, type IconName } from '../common';
@@ -94,13 +95,15 @@ function describe(
         title: `Run ended: ${STATUS_LABELS[event.payload.status]}`,
         ...(event.payload.errorCode ? { detail: `Code ${event.payload.errorCode}` } : {}),
       };
-    case 'warning':
+    case 'warning': {
+      const note = describeNote(event.payload);
       return {
-        icon: 'alert',
-        tone: 'warning',
-        title: `Warning ${event.payload.code}`,
-        detail: event.payload.message,
+        icon: note.kind === 'warning' ? 'alert' : 'info',
+        tone: note.kind === 'warning' ? 'warning' : note.kind === 'code-step' ? 'info' : 'neutral',
+        title: note.title,
+        detail: `${note.detail} (${note.code})`,
       };
+    }
     default:
       return { icon: 'dot', tone: 'neutral', title: event.type };
   }
@@ -232,7 +235,7 @@ export function Timeline({
         </button>
       </div>
       <p className="muted">
-        An execution trace of recorded events. It holds no prompts, model replies or private reasoning.
+        Each recorded step, in order. It holds no prompts, model replies or private reasoning.
       </p>
       {entries.length === 0 ? (
         <Empty title={loading ? 'Reading activity…' : finished ? 'No activity was recorded' : 'No activity yet'}>

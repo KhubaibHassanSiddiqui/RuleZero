@@ -196,8 +196,8 @@ export function Models({
         ) : (
           <>
             <p className="muted">
-              Fit is the number of training observations reproduced exactly. Scores recorded at different times can rest
-              on different amounts of evidence. A model is not rejected because another scored higher.
+              Training fit is how many learning observations a candidate reproduces exactly. Scores taken at different
+              times can use different amounts of evidence, so compare them with care.
             </p>
             <TableRegion label="Candidate comparison table">
               <table>
@@ -207,7 +207,7 @@ export function Models({
                     <th scope="col">Candidate</th>
                     <th scope="col">Round</th>
                     <th scope="col">Training fit</th>
-                    <th scope="col">Total residual</th>
+                    <th scope="col">Total error</th>
                     <th scope="col">Complexity</th>
                     <th scope="col">Evidence cited</th>
                     <th scope="col">Recorded status</th>

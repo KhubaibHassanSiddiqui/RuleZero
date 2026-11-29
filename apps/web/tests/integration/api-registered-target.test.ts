@@ -85,7 +85,7 @@ describe('a registered application through the API', () => {
     });
     expect(snapshot.verification?.coverage.minAmountCents).toBeNull();
     expect(snapshot.frozenModel?.schemaVersion).toBe(2);
-    expect(snapshot.limitations.join(' ')).toContain('fresh page');
+    expect(snapshot.limitations.join(' ')).toContain('freshly loaded page');
     expect(snapshot.targetAttempts).toBe(form.submitted.length);
     expect(await harness.budget('targets_total')).toBe(form.submitted.length);
     expect(await harness.budget('calls_total')).toBe(3);

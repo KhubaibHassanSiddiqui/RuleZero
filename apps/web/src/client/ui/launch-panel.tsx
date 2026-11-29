@@ -7,7 +7,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, useSyncExternalStore, type SubmitEvent } from 'react';
 import { explainFailure } from '../api/errors';
 import { formatDateTime, shortId } from '../format';
-import { HANDOFF_PATH, openHandoff } from '../handoff/popup';
+import { openHandoff } from '../handoff/popup';
 import type { HeldChallenge, LaunchResult } from '../launch/launch-store';
 import type { RecentRun } from '../storage';
 import { checkChallengeLink } from '../target-link';
@@ -35,12 +35,12 @@ function ServiceStatus({ health, onRecheck }: Readonly<{ health: Health; onReche
       </div>
       {health === 'available' ? (
         <p className="muted">
-          This is the status of RuleZero only. A start can still be refused, and it does not show that the target is
-          available.
+          A start can still be refused, for example while another run is in progress or when a limit is reached. This
+          status does not check the target application.
         </p>
       ) : null}
       {health === 'paused' ? (
-        <p>Runs are paused, so nothing can be started or compared. This page and existing runs can still be read.</p>
+        <p>Live runs are paused, so nothing can be started or compared. You can still read this page and earlier runs.</p>
       ) : null}
       {health === 'unavailable' ? (
         <p>The service did not report ready, so nothing can be started. This page can still be read.</p>
@@ -72,7 +72,7 @@ export function RecentRuns() {
   return (
     <section aria-labelledby="recent-heading" className="recent">
       <h3 id="recent-heading">Your recent runs</h3>
-      <p className="muted">Only run IDs are kept in this browser. Stored runs expire after about 24 hours.</p>
+      <p className="muted">Open one to see its result again. Only run IDs are saved here, and runs expire after about 24 hours.</p>
       <ul className="plain-list">
         {runs.map((run) => (
           <li key={run.runId}>
@@ -219,8 +219,8 @@ export function LaunchPanel({ targetOrigin }: Readonly<{ targetOrigin: string | 
         <article className="entry entry-primary">
           <h3>Instant Discovery</h3>
           <p>
-            LegacyMart creates a blind pricing challenge with hidden settings, and RuleZero starts a run against it. You
-            do not need to see the link.
+            <strong>Best first try.</strong> LegacyMart, our demo pricing app, creates a challenge with hidden pricing
+            settings, and RuleZero works them out from its behavior. One click.
           </p>
           <button
             type="button"
@@ -232,15 +232,15 @@ export function LaunchPanel({ targetOrigin }: Readonly<{ targetOrigin: string | 
             Start Discovery
           </button>
           <p id="instant-note" className="muted">
-            Starts one real run. A session may create 2 runs an hour.
+            Starts one real run. It usually takes 1 to 2 minutes. Limits: 2 new runs an hour per browser, 6 a day per network.
           </p>
         </article>
 
         <article className="entry">
           <h3>Custom Blind Challenge</h3>
           <p>
-            Set the hidden rules yourself on LegacyMart, in a separate window. Only the sealed challenge link comes back
-            to RuleZero.
+            Choose the hidden pricing settings yourself on LegacyMart, in a separate window, then see whether RuleZero can
+            work them out. Only the sealed challenge link comes back to RuleZero.
           </p>
           {targetOrigin === null ? (
             <Notice tone="warning" title="The target is not configured">
@@ -305,10 +305,6 @@ export function LaunchPanel({ targetOrigin }: Readonly<{ targetOrigin: string | 
                     Paste the link
                   </button>
                 </p>
-                <p className="muted">
-                  The window also needs LegacyMart to allow this site: <code>{HANDOFF_PATH}</code> does not exist
-                  otherwise.
-                </p>
               </div>
             </>
           )}
@@ -318,8 +314,8 @@ export function LaunchPanel({ targetOrigin }: Readonly<{ targetOrigin: string | 
       <section aria-labelledby="independent-heading" className="independent">
         <h3 id="independent-heading">Independently developed application</h3>
         <p className="muted">
-          Built and hosted by other people. RuleZero is told how to operate each form and which inputs are legal, not how
-          it prices anything. The list is fixed: RuleZero does not work with arbitrary websites.
+          Built and hosted by someone else, to show RuleZero on software we did not write. RuleZero is told how to use its
+          form and which inputs are allowed, never how it prices anything. This list is fixed.
         </p>
         <div className="entry-grid">
           {TARGET_CATALOG.map((listing) => (
@@ -333,10 +329,13 @@ export function LaunchPanel({ targetOrigin }: Readonly<{ targetOrigin: string | 
                 <ExternalLink href={listing.sourceUrl}>Source</ExternalLink>{' '}
                 <ExternalLink href={listingUrl(listing)}>Open the application</ExternalLink>
               </p>
+              <Notice tone="warning" title="Trying it yourself?">
+                <p>{listing.caution}</p>
+              </Notice>
               <details>
                 <summary>What this discovery covers</summary>
                 <ul>
-                  {listing.disclosures.map((line) => (
+                  {listing.disclosures.slice(1).map((line) => (
                     <li key={line}>{line}</li>
                   ))}
                   <li>Source code in C#, TypeScript, Python and Java is generated from the inferred model.</li>
@@ -369,8 +368,7 @@ export function LaunchPanel({ targetOrigin }: Readonly<{ targetOrigin: string | 
         >
           <summary>Advanced: paste a challenge link</summary>
           <p>
-            Only an unexpired challenge link of <code>{targetOrigin}</code> works: its compatible pricing form. RuleZero
-            does not work with other websites.
+            Paste an unexpired challenge link from <code>{targetOrigin}</code>. Other websites are not supported.
           </p>
           <form onSubmit={submitPasted} noValidate>
             <label htmlFor="challenge-link">Challenge link</label>

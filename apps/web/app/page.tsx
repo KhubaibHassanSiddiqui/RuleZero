@@ -5,19 +5,19 @@ import { LaunchPanel } from '@/src/client/ui/launch-panel';
 import { publicTargetOrigin } from '@/src/server/config/public-origin';
 
 const WORKFLOW = [
-  ['Inspect', 'A fresh browser reads the visible form: labels, types, choices and the result area.'],
-  ['Experiment', 'Chosen inputs are submitted through that form and the shown prices are recorded.'],
-  ['Infer', 'Candidate rules are written in a constrained rule language and scored against the evidence.'],
-  ['Challenge', 'New inputs try to make the strongest candidate wrong. Real mismatches go back into inference.'],
-  ['Verify', 'The frozen model is compared with the target on unseen inputs the agents never saw.'],
-  ['Generate', 'Ordinary code translates the model into C#, TypeScript, Python and Java. No AI call is made.'],
+  ['Inspect', 'A fresh browser reads the visible form: its fields, choices and result area.'],
+  ['Experiment', 'Agents choose inputs. The browser submits them and records each price shown.'],
+  ['Infer', 'Agents write candidate pricing rules. Code scores each against every recorded price.'],
+  ['Challenge', 'New inputs try to prove the best rules wrong. Real mismatches go back into the next round.'],
+  ['Verify', 'The final rules are frozen, then compared with the real prices of inputs the agents never saw.'],
+  ['Generate', 'Ordinary code translates the rules into C#, TypeScript, Python and Java. No AI call is made.'],
 ] as const;
 
 const AGENTS = [
-  ['Discovery', 'claude-haiku', 'Maps the visible controls to the four pricing inputs.'],
-  ['Experiment', 'claude-haiku', 'Selects batches of inputs to observe.'],
-  ['Hypothesis', 'claude-sonnet-5-5', 'Proposes and revises executable rule models.'],
-  ['Adversarial', 'claude-sonnet-5-5', 'Chooses probes meant to falsify the strongest model.'],
+  ['Discovery', 'claude-haiku', 'Finds which form field is which pricing input.'],
+  ['Experiment', 'claude-haiku', 'Chooses which inputs to try.'],
+  ['Hypothesis', 'claude-sonnet-5-5', 'Proposes and revises the pricing rules.'],
+  ['Adversarial', 'claude-sonnet-5-5', 'Picks inputs meant to prove the best rules wrong.'],
 ] as const;
 
 export default async function HomePage() {
@@ -42,16 +42,28 @@ export default async function HomePage() {
           <h1 id="hero-heading">Discover what software actually does.</h1>
           <p className="tagline">No source code. No documentation. Just working software.</p>
           <p>
-            RuleZero experiments with an authorized running pricing form, writes the behavior it observes as executable
-            rules, tries to break them, and measures them against inputs it held back. The MVP reconstructs the pricing
-            behavior of compatible, authorized web forms in a constrained rule language.
+            For teams that need to understand or replace software whose pricing rules are undocumented. AI agents
+            experiment with a running pricing form through its web page, write the rules they infer, try to break them,
+            and test them on inputs they never saw. This prototype works with the two pricing forms below.
           </p>
           <p>
             <strong>Reverse-engineer software behavior. Reconstruct business logic. Generate portable source code.</strong>{' '}
-            A finished run’s inferred rules can be downloaded as C#, TypeScript, Python or Java. The code reproduces the
-            inferred model, not the original application’s source.
+            The finished rules can be downloaded as C#, TypeScript, Python or Java. The code reproduces what was
+            inferred, not the application’s original source.
           </p>
-          <p className="muted">No login, no installation and no API key of your own.</p>
+          <ol className="try-steps" aria-label="How to try it">
+            <li>
+              <strong>Start</strong> one discovery below.
+            </li>
+            <li>
+              <strong>Watch</strong> it work. It usually takes 1 to 2 minutes.
+            </li>
+            <li>
+              <strong>Read your result</strong> at the top of the run page, then see the rules, get the code or try your
+              own input.
+            </li>
+          </ol>
+          <p className="muted">No login, installation or API key needed.</p>
         </section>
 
         <LaunchPanel targetOrigin={targetOrigin} />
@@ -69,8 +81,8 @@ export default async function HomePage() {
           </ol>
           <h3>Four agents, each with one job</h3>
           <p className="muted">
-            All four work on LegacyMart. The independently developed application uses three: its form controls come from a
-            fixed list, so no Discovery agent is called.
+            All four work on LegacyMart. Package Calculator uses three: its form fields are set up in advance, so no
+            Discovery agent is needed.
           </p>
           <dl className="agents">
             {AGENTS.map(([role, alias, text]) => (
@@ -83,8 +95,9 @@ export default async function HomePage() {
             ))}
           </dl>
           <p className="muted">
-            Agents choose actions. Ordinary code validates them, runs the browser, scores the rules, enforces limits and
-            verifies the result.
+            Agents only make choices. Ordinary code checks every choice, runs the browser, scores the rules, enforces the
+            limits and tests the result. Before freezing LegacyMart rules, code may also try extra amounts to find where a
+            rule starts, and correct values to fit what was observed. Anything it changes is labelled.
           </p>
         </section>
 
@@ -93,17 +106,17 @@ export default async function HomePage() {
           <ul className="triplet">
             <li>
               <h3>Evidence</h3>
-              <p>Every submission is recorded with its input, shown price or error, and phase.</p>
+              <p>Every submission is recorded: the input, the price or error shown, and what it was for.</p>
             </li>
             <li>
               <h3>Executable rules</h3>
-              <p>The result is a small rule model you can read and export, marked as inferred from behavior.</p>
+              <p>The result is a short set of rules you can read and export, labelled as inferred from behavior.</p>
             </li>
             <li>
               <h3>Independent verification</h3>
               <p>
-                The model is frozen before unseen inputs are chosen. Those inputs are never training data, and every
-                difference is reported.
+                The rules are frozen before the test inputs are chosen. Agents never see those inputs, and every miss is
+                shown.
               </p>
             </li>
           </ul>
@@ -113,19 +126,26 @@ export default async function HomePage() {
           <h2 id="scope-heading">What we can verify</h2>
           <div className="scope">
             <div>
-              <h3>Input domain</h3>
+              <h3>LegacyMart inputs</h3>
               <ul>
                 <li>Cart amount: whole dollars from 1 to 500</li>
                 <li>Membership: standard or gold</li>
                 <li>Region: domestic or international</li>
                 <li>Weekend order: yes or no</li>
               </ul>
-              <p>Rules are conditional discounts with an optional cap, and fixed surcharges.</p>
+              <p>Its rules are conditional discounts, an optional discount cap and fixed surcharges.</p>
+              <h3>Package Calculator inputs</h3>
+              <ul>
+                <li>Weight: whole kilograms from 1 to 50</li>
+                <li>Destination: Lagos, Ibadan or Abeokuta</li>
+                <li>Express delivery: yes or no</li>
+              </ul>
+              <p>Its rules are fixed or per-kilogram charges and percentage adjustments.</p>
             </div>
             <div>
-              <h3>Documented limits per run</h3>
+              <h3>Limits</h3>
               <ul>
-                <li>{DOCUMENTED_LIMITS.modelCalls} model calls and 40,000 reported tokens</li>
+                <li>Per run: {DOCUMENTED_LIMITS.modelCalls} model calls and 40,000 reported tokens</li>
                 <li>
                   {DOCUMENTED_LIMITS.targetAttempts} target submissions, {DOCUMENTED_LIMITS.holdoutAttempts} of them kept
                   for verification
@@ -134,14 +154,15 @@ export default async function HomePage() {
                   {DOCUMENTED_LIMITS.refinementRounds} rounds and {DOCUMENTED_LIMITS.durationMs / 1_000} seconds
                 </li>
                 <li>{DOCUMENTED_LIMITS.manualComparisons} manual comparisons after a run</li>
-                <li>One execution at a time for everyone</li>
+                <li>One run at a time across all visitors</li>
+                <li>2 new runs an hour per browser session, and 6 runs a day per network</li>
               </ul>
             </div>
             <div>
               <h3>What it does not establish</h3>
               <p>
-                Agreement on sampled inputs does not prove that a model equals the target. RuleZero has no source code
-                access, does not recover arbitrary logic, does not work with arbitrary websites and has no API mode.
+                Matching sampled inputs does not prove that the rules equal the application. RuleZero does not read
+                source code, recover any kind of logic, work with other websites or use an application’s API.
               </p>
             </div>
           </div>
@@ -150,19 +171,19 @@ export default async function HomePage() {
         <section aria-labelledby="data-heading">
           <h2 id="data-heading">Your data</h2>
           <ul>
-            <li>Use only the made-up data of the synthetic target. Do not enter real or customer data.</li>
-            <li>An anonymous session cookie that scripts cannot read links you to your runs for 24 hours.</li>
+            <li>Use made-up values only. Do not enter real or customer data.</li>
+            <li>An anonymous session cookie, which scripts cannot read, links you to your runs for 24 hours.</li>
             <li>
-              Hidden settings stay on LegacyMart. A challenge link is not kept in your browser’s storage, and run records
-              show it redacted.
+              Hidden settings stay on LegacyMart. Challenge links are not saved in your browser, and run records show them
+              redacted.
             </li>
-            <li>Run evidence expires. Cost and budget figures are not published.</li>
+            <li>Run records expire after about 24 hours. Cost and budget figures are not published.</li>
           </ul>
         </section>
       </main>
 
       <footer className="site-footer">
-        <p>RuleZero · SSI Agent-A-Thon prototype · synthetic data only</p>
+        <p>RuleZero · SSI Agent-A-Thon prototype · made-up data only</p>
         <p>
           <ExternalLink href={REPOSITORY_URL}>Source repository on GitHub</ExternalLink>
         </p>

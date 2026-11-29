@@ -114,13 +114,13 @@ export function Verification({
       <VerdictNotice snapshot={snapshot} summary={summary} />
 
       <section aria-labelledby="protocol-heading">
-        <h3 id="protocol-heading">Frozen identity</h3>
+        <h3 id="protocol-heading">Which rules were tested</h3>
         {frozen ? (
           <>
             <p className="mono wrap">{snapshot.modelHash ?? 'hash not recorded'}</p>
             <p>
-              The model was frozen under this hash before any independent unseen input was chosen or tested. Those inputs
-              were never training data, and no agent sees them.
+              The rules were frozen under this fingerprint (SHA-256) before any test input was chosen. The test inputs were
+              never used to learn the rules, and no agent saw them.
             </p>
           </>
         ) : (

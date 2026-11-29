@@ -60,7 +60,7 @@ const CONTEXT_TEXT: Readonly<Partial<Record<ErrorContext, Readonly<Record<string
     ],
     RATE_LIMIT: [
       'Run creation limit reached',
-      'New runs are limited each hour per session, per network and for everyone. Wait before trying again.',
+      'New runs are limited per browser session, per network and for everyone. Hourly limits reset on the hour. Wait before trying again.',
       'retry',
     ],
     INVALID_INPUT: [
@@ -83,7 +83,7 @@ const CONTEXT_TEXT: Readonly<Partial<Record<ErrorContext, Readonly<Record<string
     ],
     RATE_LIMIT: [
       'Execute limit reached',
-      'Too many execute requests, or this network has started as many runs as it may today. This run is still queued.',
+      'Too many start requests, or this network has used its runs for today (the daily limit resets at midnight UTC). This run is still queued.',
       'retry',
     ],
   },

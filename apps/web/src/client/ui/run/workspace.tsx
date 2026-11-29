@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNod
 import { needsSession, type ApiFailure } from '../../api/client';
 import { explainFailure } from '../../api/errors';
 import { formatTime, shortId } from '../../format';
+import { describeNote } from '../../run/notes';
 import { isTerminal, STATUS_LABELS, STATUS_TONES } from '../../run/status';
 import {
   adversarialObservationIds,
@@ -29,6 +30,8 @@ import { GeneratedCode } from './generated-code';
 import { Metrics } from './metrics';
 import { Models } from './models';
 import { Overview, type TabId } from './overview';
+import { ResultSummary } from './result-summary';
+import { RunNotes } from './run-notes';
 import { StageRail } from './stage-rail';
 import { Timeline } from './timeline';
 import { Verification } from './verification';
@@ -190,6 +193,11 @@ function RunView({ runId }: Readonly<{ runId: string }>) {
   const select = (next: TabId) => {
     setTab(next);
   };
+  /** From the result box: show the view and move to it. */
+  const open = (next: TabId) => {
+    setTab(next);
+    document.getElementById(`tab-${next}`)?.focus();
+  };
 
   if (connection === 'unavailable') return <NotAvailable />;
 
@@ -257,7 +265,7 @@ function RunView({ runId }: Readonly<{ runId: string }>) {
           ) : (
             <Chip>Loading</Chip>
           )}
-          {snapshot ? <Chip icon="info">{snapshot.mode.toUpperCase()} mode</Chip> : null}
+          {snapshot ? <Chip icon="info">Through the web page ({snapshot.mode.toUpperCase()})</Chip> : null}
           <span className="elapsed">
             Elapsed{' '}
             <span className="mono">
@@ -267,7 +275,7 @@ function RunView({ runId }: Readonly<{ runId: string }>) {
         </div>
         <dl className="topbar-facts">
           <div>
-            <dt>Target</dt>
+            <dt>Application tested</dt>
             <dd className="mono wrap">{snapshot?.targetUrl ?? '—'}</dd>
           </div>
           <div>
@@ -399,15 +407,12 @@ function RunView({ runId }: Readonly<{ runId: string }>) {
             </button>
           </Problem>
         ) : null}
-        {finished && warnings.length > 0 ? (
-          <Notice tone="warning" title={`${warnings.length} ${warnings.length === 1 ? 'warning was' : 'warnings were'} recorded`}>
-            <p>{[...new Set(warnings.map((event) => event.payload.code))].join(', ')}. See the activity trace.</p>
-          </Notice>
-        ) : null}
       </div>
 
       {snapshot ? (
         <>
+          <ResultSummary snapshot={snapshot} summary={summary} onOpen={open} />
+          {finished ? <RunNotes notes={warnings.map((event) => describeNote(event.payload))} /> : null}
           <StageRail stages={rail} snapshot={snapshot} />
           <Metrics
             snapshot={snapshot}

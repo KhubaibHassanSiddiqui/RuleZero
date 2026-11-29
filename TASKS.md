@@ -56,12 +56,13 @@ Read CLAUDE.md and PROMPT.md. Only check tasks with actual evidence. G0–G5 in 
   - Evidence: `ci` run 46251737735 green on `7d646d9`, every step including `test:parity`; first run on `f09ccb6` failed on a fault in one new UI test, since fixed. GET-only hosted checks passed; the tab was not operated on the deployment (IMPLEMENTATION_STATUS.md "Phase 5B close-out").
 
 ## Phase 6 — release hardening (3h)
-Stage B (offline fixes) is done locally; see IMPLEMENTATION_STATUS.md "Phase 6, Stage B". No task below is checked: none has all of its evidence yet. At `7ff0e63` neither app's source tree holds a route named in P6.0; P6.0 stays unchecked until the deployment is checked and the owner confirms privately that the obsolete variables are deleted.
+See IMPLEMENTATION_STATUS.md "Phase 6 task state" (2026-11-30). A task is checked only when all of its evidence exists. At `7ff0e63` neither app's source tree holds a route named in P6.0; P6.0 stays unchecked until the deployment is checked and the owner confirms privately that the obsolete variables are deleted.
 - [ ] P6.0 **Blocking:** remove the Phase 0 diagnostic routes, their token gate and dependent tests; delete `SPIKE_TOKEN` from Vercel. No release while `apps/web/app/api/spike/` exists.
   - Includes the temporary Phase 3 owner pause exception, its `OWNER_RUN_*` variables and any paid entry point.
   - Phase 4: this code is removed from the working tree (owner decision D14), deployed; the hosted checks got 404 for the removed routes they probe.
   - Includes the Phase 2 diagnostics: the adapter route, `apps/target/app/api/diagnostics/`, `TARGET_DIAGNOSTICS` and the verifier (full list in IMPLEMENTATION_STATUS.md "Release blockers").
-- [ ] P6.0b **Blocking:** public paid execution stays disabled until atomic cost reservation, settlement, fencing and reconciliation are implemented and tested (P3.1, P4.1).
+- [x] P6.0b **Blocking:** public paid execution stays disabled until atomic cost reservation, settlement, fencing and reconciliation are implemented and tested (P3.1, P4.1).
+  - Evidence: offline tests; owner-run real-Redis verification; hosted counters matching the runs checked, including a cancellation refund and an interrupted run charged in full. Cost mode is the owner-approved call cap: calls and tokens are reserved atomically, money is not capped by the app. Public execution is still paused.
 - [ ] P6.1 Negative security, lease/budget/rate limits, no secrets/hidden config, CI and both builds. Fix critical/high defects; G4.
 - [ ] P6.2 Production incognito full workflow, three fresh challenges if dev allowance permits, actual scorecard and rollback/redeploy check; G5. No invented benchmark. Budget safety overrides additional tests, document coverage shortfall.
 - [ ] P6.3 Reconcile spend, switch production to judging with approved cap, verify public repository and stable URL; record commit and known limitations.

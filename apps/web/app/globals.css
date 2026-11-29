@@ -1397,3 +1397,40 @@ tbody .link-button {
     transition: none !important;
   }
 }
+
+/* The result box of a run, the run notes and the three steps on the landing page. */
+.result-summary {
+  padding: var(--s4);
+  margin-bottom: var(--s4);
+  border: 1px solid var(--border);
+  border-left: 6px solid var(--tone);
+  border-radius: var(--r1);
+  background: var(--panel);
+}
+.result-summary h2 {
+  margin-top: 0;
+}
+.result-summary ol {
+  margin: 0 0 var(--s3);
+  padding-left: 1.25rem;
+}
+.result-summary > :last-child {
+  margin-bottom: 0;
+}
+.result-score {
+  margin-bottom: var(--s2);
+  font-size: var(--section);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.run-notes {
+  margin-bottom: var(--s4);
+}
+.note-list li {
+  margin-bottom: var(--s2);
+  overflow-wrap: anywhere;
+}
+.try-steps {
+  max-width: 44rem;
+  padding-left: 1.25rem;
+}

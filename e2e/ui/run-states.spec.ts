@@ -153,7 +153,10 @@ test('a run that could not challenge its model is partial, with its warnings', a
   reset({ scripts: { ...falsifyAndRevise, adversarial: () => 'this is not a decision' } });
   await startRun(page, app);
   await waitForOutcome(page, 'Partial');
-  await expect(page.getByText(/warnings? (was|were) recorded/)).toBeVisible();
+  // A real warning is in view at once; refused replies stay in the closed run notes.
+  await expect(page.getByText(/This run has (a warning|warnings)/)).toBeVisible();
+  await expect(page.getByText('The rules were not fully challenged').first()).toBeVisible();
+  await expect(page.getByText(/^Run notes: .*rejected/)).toBeVisible();
   await expect(page.locator('[data-verdict]')).not.toHaveAttribute('data-verdict', 'agreed-on-sample');
 });
 

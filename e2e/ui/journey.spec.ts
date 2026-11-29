@@ -112,10 +112,15 @@ test('a blind run is discovered, shown, compared and exported through the UI', a
   await expect(page.getByRole('heading', { name: 'Counterexamples to Model A' })).toBeVisible();
   await expect(page.getByText('Limitations stated by the agent (unverified)').first()).toBeVisible();
 
+  // The result box states the score and what to do next, above every view.
+  const resultBox = page.getByRole('region', { name: 'Your result' });
+  await expect(resultBox).toContainText('30 of 30 unseen inputs matched exactly');
+  await expect(resultBox.getByRole('button', { name: 'Get the code' })).toBeVisible();
+
   // Verification: frozen identity, numerator and denominator, sampling.
   await openTab(page, 'Verification');
   await expect(page.getByText('30 of 30 valid comparisons', { exact: false })).toBeVisible();
-  await expect(page.getByText('frozen under this hash before any independent unseen input')).toBeVisible();
+  await expect(page.getByText('frozen under this fingerprint (SHA-256) before any test input was chosen')).toBeVisible();
   await expect(page.getByText('Sampling seed (chosen after the freeze)')).toBeVisible();
   await expect(page.getByText('No difference was recorded among the valid comparisons.')).toBeVisible();
 

@@ -17,9 +17,14 @@ export interface TargetListing {
   /** What each input is called, for people and agents. */
   readonly labels: Readonly<Record<string, string>>;
   readonly currency: string;
+  /** Something a person must know before using the application; also the first disclosure. */
+  readonly caution: string;
   /** Shown with every result. */
   readonly disclosures: readonly string[];
 }
+
+const PACKAGE_CALCULATOR_CAUTION =
+  'Reload before every calculation. In our checks, calculating again without reloading gave a higher price: part of an earlier calculation seems to carry over (likely a bug). RuleZero reloads before every submission, so its results describe a freshly loaded page.';
 
 export const PACKAGE_CALCULATOR: TargetListing = {
   id: 'package-calculator',
@@ -40,8 +45,9 @@ export const PACKAGE_CALCULATOR: TargetListing = {
   }),
   labels: { weight: 'Package weight (kg)', destination: 'Destination', express: 'Express delivery' },
   currency: 'NGN',
+  caution: PACKAGE_CALCULATOR_CAUTION,
   disclosures: [
-    'RuleZero loads a fresh page before every submission. Results describe a freshly loaded page, not repeated use of one page.',
+    PACKAGE_CALCULATOR_CAUTION,
     'The application was developed independently of RuleZero and is hosted by its author, who has not endorsed this use.',
     'Its input controls come from a fixed server list, so no Discovery agent is used: three AI agents work on it.',
   ],

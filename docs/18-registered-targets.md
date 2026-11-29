@@ -13,7 +13,7 @@ A listing (`src/shared/target-catalog.ts`) holds identity, attribution, the inpu
 
 ## How a run differs from a LegacyMart run
 - **No Discovery agent.** The controls come from the registry, and the browser confirms that the form still matches. Three agents work: Experiment, Hypothesis and Adversarial.
-- **A fresh page before every submission.** This application keeps state between submissions, so results describe a freshly loaded page.
+- **A fresh page before every submission.** This application keeps state between submissions, so results describe a freshly loaded page. Checked again on 2026-11-30 (a few browser submissions, no model call): without a reload, submitting the same input again gave a higher price each time, an earlier submission also raised the price of a different one, and a reload restored the first price. Part of an earlier calculation seems to carry over, which is likely a bug in the application; its cause was not examined and no price is recorded here. The site says so beside the application and in every result.
 - **No network submission.** It calculates in the page. The result is the output element's text once it stops changing. Requests other than the page and files under its path are blocked.
 - The same limits, ledger, durable journal, target-attempt charges, selected repeats, independent holdout, manual comparison and export apply.
 - **Source code generation** in C#, TypeScript, Python and Java (below).
