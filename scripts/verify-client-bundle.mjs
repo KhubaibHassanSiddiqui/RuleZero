@@ -6,7 +6,8 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, resolve, sep } from 'node:path';
 
 const root = resolve(import.meta.dirname, '..');
-const served = join(root, 'apps/web/.next/static');
+// The optional argument is for this script's own tests; `pnpm verify:client` passes none.
+const served = resolve(process.argv[2] ?? join(root, 'apps/web/.next/static'));
 
 const FORBIDDEN = [
   // Storage and its scripts.
@@ -49,6 +50,12 @@ const FORBIDDEN = [
   'rulezero-target',
 ];
 
+// The one exception (owner-approved). Next's `process` shim carries the build path of the `next`
+// package, and pnpm names that store folder after Next's peers, which include `@playwright+test`.
+// It is a folder name, not code. pnpm shortens it on Windows, so only other builds contain it. Only
+// that folder name is dropped before matching, and only where the path leads into `next` itself.
+const NEXT_STORE_FOLDER = /(\/ROOT\/node_modules\/\.pnpm\/)next@[^/\\"'`\s]+(\/node_modules\/next\/)/g;
+
 if (!existsSync(served)) {
   console.error('client bundle FAILED: not built; run `pnpm build` first');
   process.exit(1);
@@ -69,7 +76,7 @@ for (const name of files) {
   if (name.endsWith('.js')) scripts += 1;
   // A string only this app's client code holds: proof that the right files were read.
   if (text.includes('rulezero.recentRuns')) sawClient = true;
-  const lower = text.toLowerCase();
+  const lower = text.replace(NEXT_STORE_FOLDER, '$1next$2').toLowerCase();
   for (const marker of FORBIDDEN) {
     if (lower.includes(marker.toLowerCase())) failures.push(`${name}: contains "${marker}"`);
   }
