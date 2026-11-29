@@ -117,7 +117,7 @@ test('every view of a finished run fits each width, in the layout meant for it',
     await page.setViewportSize(size);
     const layout = size.width >= 1_200 ? 'wide' : size.width >= 768 ? 'medium' : 'narrow';
     await expect(page.locator('.workspace')).toHaveAttribute('data-layout', layout);
-    const tabs = ['Overview', 'Evidence', 'Models', 'Verification', 'Compare'];
+    const tabs = ['Overview', 'Evidence', 'Models', 'Verification', 'Generated code', 'Compare'];
     if (layout === 'narrow') tabs.push('Activity');
     else await expect(page.getByRole('complementary', { name: 'Agent activity' })).toBeVisible();
     for (const name of tabs) {

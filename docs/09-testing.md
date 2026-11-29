@@ -21,6 +21,9 @@ No plan can ensure bug-free software. Aim for reproducible acceptance evidence, 
 | T14 | Performance | bounded 100 submissions and 12 calls; deadline/cancel cleanup, polling overhead, memory/Redis caps, one active job; target p90 180s aspirational; measure and disclose failures |
 | T15 | Release | both Vercel projects deploy with separate secrets, TLS/health, actual browser launch, budget survives new invocation and redeploy, incognito no-login, no keys in JS/network, rollback tested |
 
+## Cross-language parity (Phase 5B)
+`pnpm test:parity` (also a CI step) generates files for 102 synthetic models (22 hand-written, 80 random from a fixed seed), compiles or runs them with each language's own toolchain and compares every price, in exact cents, with the reference evaluator on **all 4,000 valid inputs**: 408,000 comparisons per language. It also: compiles the C# and Java files unchanged and alone; checks invalid inputs and their error types; shows that a deliberate fault in rounding, a threshold, the cap or a condition is detected; and opens the ZIP with Python's `zipfile`. Only the C# namespace line is rewritten, and a Java package line added, so that many models share one build. C#: `net8.0`, C# 12, warnings as errors, no package source. Java: `--release 17 -Xlint:all -Werror`. TypeScript: `--target es2020 --strict`. Python: `-I -W error`, 3.10 or later (3.10 itself is the stated minimum, not necessarily a tested version; see IMPLEMENTATION_STATUS.md for the versions run). A missing toolchain **fails** the run. `RZ_PARITY_ALLOW_MISSING=1` is for local work only: it skips that language and reports it as pending, which is not a pass.
+
 ## Recommended commands (implement scripts in phase 0)
 ```sh
 pnpm install --frozen-lockfile

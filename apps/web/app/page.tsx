@@ -10,6 +10,7 @@ const WORKFLOW = [
   ['Infer', 'Candidate rules are written in a constrained rule language and scored against the evidence.'],
   ['Challenge', 'New inputs try to make the strongest candidate wrong. Real mismatches go back into inference.'],
   ['Verify', 'The frozen model is compared with the target on unseen inputs the agents never saw.'],
+  ['Generate', 'Ordinary code translates the model into C#, TypeScript, Python and Java. No AI call is made.'],
 ] as const;
 
 const AGENTS = [
@@ -44,6 +45,11 @@ export default async function HomePage() {
             RuleZero experiments with an authorized running pricing form, writes the behavior it observes as executable
             rules, tries to break them, and measures them against inputs it held back. The MVP reconstructs the pricing
             behavior of compatible, authorized web forms in a constrained rule language.
+          </p>
+          <p>
+            <strong>Reverse-engineer software behavior. Reconstruct business logic. Generate portable source code.</strong>{' '}
+            A finished run’s inferred rules can be downloaded as C#, TypeScript, Python or Java. The code reproduces the
+            inferred model, not the original application’s source.
           </p>
           <p className="muted">No login, no installation and no API key of your own.</p>
         </section>

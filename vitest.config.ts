@@ -21,6 +21,8 @@ export default defineConfig({
       // Real local Chromium; run by `pnpm test:e2e` after `playwright install chromium`.
       // These files serve and call over real local sockets while Chromium runs beside them.
       project('browser', ['apps/web/tests/browser/**/*.test.ts'], 60_000, ['./test-support/local-network.ts']),
+      // Compiles and runs generated sources with real C#, TypeScript, Python and Java toolchains.
+      project('parity', ['apps/web/tests/parity/**/*.test.ts'], 60_000),
       // Opt-in only (pnpm test:redis:live). Never part of `pnpm test` or CI.
       project('redis-live', ['apps/web/tests/live/**/*.test.ts']),
     ],

@@ -550,7 +550,7 @@ summary {
 
 .workflow {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: var(--s3);
   padding: 0;
   list-style: none;
@@ -1162,6 +1162,58 @@ tbody .link-button {
 }
 .counterexample p {
   margin: 0 0 var(--s1);
+}
+
+/* ---- Generated code ---- */
+
+.languages {
+  margin-bottom: var(--s3);
+}
+.source-file {
+  min-width: 0;
+  margin: 0 0 var(--s2);
+}
+.source-file code {
+  margin-right: var(--s2);
+}
+.candidate-select {
+  max-width: 24rem;
+}
+/* The file scrolls inside its own box, so a long line never widens the page. */
+.code.source {
+  max-height: 32rem;
+  margin-bottom: var(--s3);
+  line-height: 1.55;
+  tab-size: 4;
+}
+.source code {
+  display: block;
+  width: max-content;
+  min-width: 100%;
+  overflow-wrap: normal;
+  counter-reset: line;
+}
+.source-line::before {
+  counter-increment: line;
+  content: counter(line);
+  display: inline-block;
+  width: 3ch;
+  margin-right: var(--s3);
+  color: var(--muted);
+  text-align: right;
+  user-select: none;
+}
+.tok-comment {
+  color: var(--muted);
+}
+.tok-keyword {
+  color: var(--info);
+}
+.tok-string {
+  color: var(--primary);
+}
+.tok-number {
+  color: var(--warning);
 }
 
 /* ---- Verification and comparison ---- */

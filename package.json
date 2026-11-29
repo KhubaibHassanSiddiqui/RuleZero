@@ -17,6 +17,7 @@
     "test": "pnpm test:unit && pnpm test:integration",
     "test:unit": "vitest run --project unit",
     "test:integration": "vitest run --project integration",
+    "test:parity": "vitest run --project parity --disableConsoleIntercept",
     "test:redis:live": "node --env-file=apps/web/.env.local node_modules/vitest/vitest.mjs run --project redis-live",
     "test:e2e": "vitest run --project browser && playwright test && playwright test -c playwright.ui.config.ts",
     "secrets:test": "node scripts/security/test-protection.mjs",

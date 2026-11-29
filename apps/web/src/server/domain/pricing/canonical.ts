@@ -1,21 +1,10 @@
-// Canonical form and stable hash. Rules are additive and predicates are ANDed, so their order
-// and the rule IDs do not change what a model computes; neither affects the hash. No other
-// algebraic simplification is attempted: equal hashes mean equal rules, but different hashes do
-// not prove different behaviour.
+// The stable hash of a model. The canonical form itself is shared with the browser, which checks a
+// model's identity before generating code from it.
 import { createHash } from 'node:crypto';
-import { predicateKey, type Predicate, type ValidRuleModel } from './rule-model';
+import { canonicalizeRuleModel } from '../../../shared/contract/canonical';
+import type { ValidRuleModel } from './rule-model';
 
-const canonicalRule = (when: readonly Predicate[], effect: number): string =>
-  JSON.stringify([when.map(predicateKey).sort(), effect]);
-
-export function canonicalizeRuleModel(model: ValidRuleModel): string {
-  return JSON.stringify({
-    schemaVersion: model.schemaVersion,
-    discountRules: model.discountRules.map((rule) => canonicalRule(rule.when, rule.discountBps)).sort(),
-    surchargeRules: model.surchargeRules.map((rule) => canonicalRule(rule.when, rule.surchargeCents)).sort(),
-    discountCapBps: model.discountCapBps,
-  });
-}
+export { canonicalizeRuleModel };
 
 /** SHA-256 of the canonical form, as 64 hex characters. */
 export const hashRuleModel = (model: ValidRuleModel): string =>

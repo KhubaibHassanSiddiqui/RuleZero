@@ -12,7 +12,7 @@ import { ExternalLink, Problem } from '../common';
 import { ExportButton } from './export-button';
 import { VerdictNotice } from './verification';
 
-export type TabId = 'overview' | 'evidence' | 'models' | 'verification' | 'compare' | 'activity';
+export type TabId = 'overview' | 'evidence' | 'models' | 'verification' | 'code' | 'compare' | 'activity';
 
 function Limits({ report }: Readonly<{ report: RunExport | null }>) {
   const limits = report?.limits ?? DOCUMENTED_LIMITS;

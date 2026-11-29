@@ -8,11 +8,63 @@ Do not mark items done from planned work. No credentials, plaintext judge challe
 | 2 | **Complete 2026-11-28** (limitations recorded; no named gate) | `eeefb94`, pushed | Local gate, CI, hosted checks 28/28, removal 6/6 | None for Phase 2; diagnostic code removal blocks release |
 | 3 | **Complete; G2 PASSED 2026-11-28** (live run 3, after two failed runs; entry-point close-out owner-reported; reliability concerns recorded) | `86912ea` (code); G2 records `db163fb` pushed (owner-approved, 2026-11-28): `ci` run 46129986090 and `secret-scan` run 46129986144 succeeded, both apps deployed; at 14:37 local web 200 paused, target 200, `/api/owner-run` and diagnostic routes 404 without a token the close-out was later pushed as `3f1d2d2`, see "Phase 3 close-out push" | "G2: PASSED" | None for Phase 3; temporary code removal blocks release |
 | 4 | **Closed by owner instruction 2026-11-29: backend built, deployed and checked; G3 NOT passed** (no executing run on the deployment) | `2335332` (code) and the records after it | See "Phase 4 close-out" | G3 evidence of a hosted executing run is carried forward as release blocker 5 |
-| 5 | **Frontend built; G4 UI passed on local evidence only (2026-11-29), with one open intermittent test failure.** Pushed and deployed 2026-11-29; hosted paused checks 15/16; **CI failed at `verify:client`**, so the phase is not closed | `30674d9`, pushed | See "Phase 5" | CI failure (see "Push of Phase 5"); G3 still not passed |
+| 5 | **Complete 2026-11-29; G4 UI passed** (UI behaviour on local and CI test doubles; hosted: GET-only checks while paused) | `ef5e17d`, pushed | Local gate, `ci` and `secret-scan` green, hosted GET checks 16/16; see "Phase 5 close-out" | None for Phase 5; open intermittent test failure; G3 still not passed |
+| 5B | **Portable source generation: built, local gate passed (2026-11-29); committed, not pushed; no CI or hosted result** | The commit that adds this line | Parity 408,000 of 408,000 per language, locally; full local gate | Approval to push; then green `ci` |
 | 6 | Not started | — | — | — |
 | 7 | Not started | — | — | — |
 
-## Push of Phase 5 (2026-11-29, owner-requested). **CI failed; Phase 5 not closed.** Supersedes "not pushed" below
+## Phase 5B: deterministic multi-language source generation (2026-11-29, Windows 11; **local only; not pushed or deployed**)
+**Committed with owner approval: the commit that adds this line. Not pushed.** Where this section says "uncommitted", it describes the state during the work.
+Owner-requested extension. **Phase 5 itself was already closed** on `ef5e17d` (below): the `verify:client` fix was committed, pushed and green in Linux CI before this work began; its close-out records are among the uncommitted changes. Evidence in this section is **local**. UI evidence uses **local test doubles** (real API handlers, emulated Redis, scripted model, real Chromium and LegacyMart). No paid, gateway, hosted or Redis request was made; no variable was read or changed; `RUNS_PAUSED` was not touched. No package was added and the lockfile is unchanged. Phase 6 has not been started.
+
+**Owner-approved installs on this machine** ("I install both"): `winget install Microsoft.DotNet.SDK.8` (8.0.428) and `winget install EclipseAdoptium.Temurin.17.JDK` (17.0.21.1), run without agreement-accepting flags; both exited 0. Python 3.15.2 and Node 26.13.1 were already present. They are development tools only.
+
+### Built
+- `apps/web/src/client/codegen/`: one typed interface, four emitters, identity check, highlighter, a small stored-entry ZIP writer, bundle README and model selection. Design and arithmetic: docs/05 "Portable source generation". Security: docs/08. UI: docs/07.
+- The canonical form moved to `src/shared/contract/canonical.ts` so that browser and server share one identity; the server still hashes it with `node:crypto`, the browser with Web Crypto. Hash values are unchanged (tested on all 102 models).
+- Generated code tab; landing page names the Generate step; the export button's file saving moved to `client/download.ts` without changing what it saves.
+- No new endpoint, Redis schema or script, storage, agent or model adapter; API, contracts, DSL, LegacyMart and security headers unchanged. `verify:client` and `verify:trace` are unchanged and pass.
+
+### Cross-language parity (`pnpm test:parity`, strict, 49/49; docs/09)
+102 synthetic models (22 hand-written, 80 random, seed 20261129), each on all 4,000 valid inputs. All five operators, every category value, 0-4 conditions, 8 discounts, 4 surcharges, caps null/0/100%, exact half cents, the largest numerator and the largest reachable price (450,000 cents).
+
+| | Generator | Compiled and run with | Reference comparisons | Exact | Mismatches | Invalid-input probes rejected | Deliberate faults detected |
+|---|---|---|---|---|---|---|---|
+| C# | yes | .NET SDK 8.0.428, `net8.0`, C# 12, warnings as errors | 408,000 | 408,000 | 0 | 12/12 | 4/4 |
+| TypeScript | yes | TypeScript 6.0.3, ES2020, strict; Node 26.13.1 | 408,000 | 408,000 | 0 | 23/23 | 4/4 |
+| Python | yes | Python 3.15.2, `-I -W error` | 408,000 | 408,000 | 0 | 24/24 | 4/4 |
+| Java | yes | javac 17.0.21.1, `--release 17 -Xlint:all -Werror` | 408,000 | 408,000 | 0 | 10/10 | 4/4 |
+
+- C# and Java files also compile unchanged and alone. For the batch build only the C# namespace line is rewritten and a Java package line added. The ZIP opens with Python's `zipfile` (checksums verified) and holds the exact files. 21 further cases show that the reference schema refuses what the probes use, where JSON can express it.
+- Invalid-input counts differ because typed signatures make some cases impossible to write (C# and Java).
+- Without a JDK the strict run **failed** ("needs a Java toolchain") before Java was installed; `RZ_PARITY_ALLOW_MISSING=1` reported it as a skipped, pending test.
+- **No translation mismatch was found.** Problems found and fixed on the way were in the tests: a stack overflow in a corpus check, lower-case C# aliases refused under warnings-as-errors, and the Windows clipboard's CRLF line ends in a copy assertion (downloads are compared byte for byte).
+- **Limits:** parity covers these models, not every possible one. Python 3.10, the stated minimum, was **not** run (3.15.2 only); only TypeScript 6.0.3 was used (the earlier "TypeScript 5 or later" label was removed as untested). The output-limit branch cannot be reached by any valid model and input, so running does not exercise it. No individual downloaded file is compiled or run by the product.
+
+### UI tests and visual inspection (local test doubles)
+11 new tests in `e2e/ui/generated-code.spec.ts`: the frozen model in four languages compared exactly with the generator's output for the run's exported model; copy; single and ZIP downloads (parsed, exact content, no run ID or target address); **no request, model call or new store key** while switching, copying and downloading; paused; copy and download failures; low match; running; no model; explicit unverified candidate; hash mismatch; unreadable export; keyboard, focus and reduced motion; layout audit of all four languages at 390, 720, 1024, 1440 and 512 CSS px. The tab was added to the existing every-view audit and screenshot tests.
+Screenshots at 1440, 1024 and 390 px (scratchpad, not committed) were reviewed. **Found and fixed:** the source sat below a long explanation, far down on a phone; it now follows the model and verdict, with "What has and has not been checked" after it. No page overflow or clipping was seen; code scrolls inside its box. Left as is: the file's header comment fills the viewer's first screen, and long lines need sideways scrolling on a phone. Not done: screen reader, other browsers, real devices, opening the ZIP in a desktop archive tool.
+
+### Local gate (final code)
+Frozen offline install, `lint`, `typecheck`, unit 586/586, integration 226/226, `test:parity` 49/49, `build`, `verify:client` (16 files, 30 markers, none), `verify:trace`, `test:e2e` (browser 107/107; Playwright 14/14; UI 47 passed, 9 screenshot tests skipped by design), `audit --prod` clean, `secrets:test` 16/16, tree (306 files) and history clean, `git diff --check` clean. After it only records changed. `secrets:staged` runs at the commit.
+
+### Pending
+- **CI has not run on this code.** `ci.yml` now runs `pnpm test:parity` with the runner image's .NET 8 SDK, JDK 17 and Python 3; that the image provides them as expected is **not yet shown**.
+- The tab states that the project's parity tests cover all four generators. That is shown locally; treat CI as required before relying on it on the deployment, which Vercel builds whether or not `ci` passes.
+- Not checked on any deployment. After an approved push: `ci`, `secret-scan`, both deployments and approved unpaid hosted checks.
+- The intermittent `adapter-lifecycle.test.ts` failure stays open; it did not occur in these runs, which does not resolve it. All release blockers listed below stand, **G3 is not passed**, and generating code does nothing to satisfy it.
+
+## Phase 5 close-out (2026-11-29, owner-requested). Supersedes "not pushed", "not closed" and "CI red" below
+- **Second push, owner-approved ("Yes, push it"):** `30674d9..ef5e17d`, after `secrets:test` 16/16, clean tree and history scans, the remote check and the pre-push hook.
+- **GitHub on `ef5e17d`:** `secret-scan` run 46213288055 and `ci` run 46213288062 succeeded. Every `ci` step succeeded, none skipped: install, `lint`, `typecheck`, unit, integration, `build`, `verify:client`, `verify:trace`, Chromium install, `test:e2e`, `audit --prod`. This is the **first Linux result for the Phase 5 code**. Step results only were read, not logs, so CI test counts are not recorded.
+- **Deployments:** both Vercel commit statuses report success.
+- **Hosted while paused:** the same GET-only checks on the new deployment passed 16/16, including the 30 markers (with the approved exception) in 13 referenced assets. Web health `200` paused; target `200`.
+- **G4 UI: passed.** UI behaviour rests on local and CI **test doubles** (emulated Redis, scripted model, real Chromium and LegacyMart). The hosted evidence covers served pages, headers and files only. It is not a hosted run, does not pass G3 and does not allow release.
+- **Carried forward:** the intermittent `adapter-lifecycle.test.ts` failure (one green CI run does not resolve it) and the one hung browser cleanup. Not checked hosted: anything that needs page script (session, health banner, entry flows, run view, comparison, export), responsive layout, the pop-up. Not done at all: screen reader, Firefox, WebKit, real devices.
+- **Owner setting:** the pop-up needs LegacyMart's `RULEZERO_PUBLIC_ORIGIN` set to the web production origin. It is owner-reported unset and was not read or changed; manual copy and paste works without it as far as tested locally.
+- No paid, gateway, execute or comparison request was made, nothing created a session or challenge, and no variable was read or changed. `RUNS_PAUSED` stays true. Phase 6 has not been started.
+
+## First push of Phase 5 (2026-11-29, owner-requested). CI failed; fixed above
 - **Before the push, local, on `30674d9`:** frozen offline install, `lint`, `typecheck`, `build`, `verify:client`, `verify:trace`, unit 531/531, integration 226/226, browser 107/107, Playwright 14/14, UI 36 passed and 9 skipped, `audit --prod` clean, `secrets:test` 16/16, tree (285 files) and history clean, only the three env examples tracked. Remote verified against the allowlist. Pushed `45015c3..30674d9` with the pre-push hook on.
 - **GitHub:** `secret-scan` run 46212230400 succeeded. **`ci` run 46212230048 failed** at `verify:client`. Install through `build` passed on Linux; `verify:trace`, the Chromium install, `test:e2e` and `audit` were **skipped**, so Phase 5 has **no Linux test result**. The CI log needs sign-in and was not read.
 - **Deployments:** both Vercel commit statuses report success.
@@ -1169,7 +1221,7 @@ Node 26.13.1 (`engines` 26.x; Vercel docs list 26.x as available and default, ch
 5. Gateway: exact aliases via `/models`, approved tiny smoke, usage/`max_tokens` behaviour, verified rates or approved call caps, remaining balance and key expiry.
 
 ## Next action
-**Phase 5 is pushed and deployed, but `ci` is red (see "Push of Phase 5").** The approved `verify:client` fix passes the local gate and is committed, not pushed. Next: owner approval to push it, then `ci` must pass, including the Linux tests it has not yet reached. `RUNS_PAUSED` stays true. Do not start Phase 6 until the owner asks. This supersedes the notes below, which are history.
+**Phase 5B is built, passes the local gate and is committed, not pushed (see "Phase 5B").** Next: owner approval to push (deploys both apps); `ci`, including the new parity step, and `secret-scan` must pass, followed by approved unpaid hosted checks. Phase 5 is complete; **G3 is not passed**. `RUNS_PAUSED` stays true. Do not start Phase 6 until the owner asks. This supersedes the notes below, which are history.
 
 *Before the push:* **Phase 5 is built, checked locally and committed locally (see "Phase 5"); it is not pushed.** Pushing (which deploys both apps) and any hosted check each need separate owner approval. `RUNS_PAUSED` stays true. Do not start Phase 6 until the owner asks. This supersedes the notes below, which are history.
 

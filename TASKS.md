@@ -45,7 +45,15 @@ Read CLAUDE.md and PROMPT.md. Only check tasks with actual evidence. G0–G5 in 
 - [x] P5.2 Run progress, actual timeline with alias, evidence, model versions, usage, live state polling and reconnect.
   - Evidence (local test doubles only): journey, reload, broken-execute and read-failure UI tests, and unit tests of polling and views. No hosted executing run. Discovered UI fields are not shown: the API does not publish them.
 - [x] P5.3 Verification and comparison, copy/export, partial/busy/error/cancelled states, 1440/1024/390 widths and keyboard QA; G4 UI.
-  - Evidence (local test doubles only): **G4 UI passed on local evidence**, with an open intermittent failure in `api-http.test.ts` (full `test:e2e` failed 2 of 3 runs on the final code; the third passed). Update: the `api-http.test.ts` cause was found and fixed in test setup; a second intermittent failure in `adapter-lifecycle.test.ts` is open (IMPLEMENTATION_STATUS.md "Phase 5"). Pushed and deployed 2026-11-29 (`30674d9`); **`ci` failed at `verify:client`** and its later steps did not run (IMPLEMENTATION_STATUS.md "Push of Phase 5"). Screen reader, other browsers and real devices not tested. G3 stays not passed.
+  - Evidence (local test doubles only): **G4 UI passed on local evidence**, with an open intermittent failure in `api-http.test.ts` (full `test:e2e` failed 2 of 3 runs on the final code; the third passed). Update: the `api-http.test.ts` cause was found and fixed in test setup; a second intermittent failure in `adapter-lifecycle.test.ts` is open (IMPLEMENTATION_STATUS.md "Phase 5"). Pushed 2026-11-29; `ci` first failed at `verify:client`, then passed every step on `ef5e17d`; hosted GET-only checks 16/16 while paused (IMPLEMENTATION_STATUS.md "Phase 5 close-out"). Screen reader, other browsers and real devices not tested. G3 stays not passed.
+
+## Phase 5B — portable source generation (owner-requested extension)
+- [x] P5B.1 Deterministic C#, TypeScript, Python and Java generators over the whole rule language, with model identity check and typed refusal.
+  - Evidence (local): unit tests (`codegen.test.ts`, 46) and strict parity, 408,000 of 408,000 reference prices per language (IMPLEMENTATION_STATUS.md "Phase 5B"). Python 3.10 not run.
+- [x] P5B.2 Generated code tab, copy, single and ZIP downloads, honest verification states.
+  - Evidence (local test doubles only): 11 UI tests and screenshots at 1440, 1024 and 390 px.
+- [ ] P5B.3 Parity and the gate green in CI on the pushed commit; unpaid hosted checks.
+  - Committed, not pushed. The CI parity step has never run.
 
 ## Phase 6 — release hardening (3h)
 - [ ] P6.0 **Blocking:** remove the Phase 0 diagnostic routes, their token gate and dependent tests; delete `SPIKE_TOKEN` from Vercel. No release while `apps/web/app/api/spike/` exists.

@@ -52,6 +52,13 @@ for (const size of SIZES) {
       await openTab(page, tab);
       await shoot(page, name, size.name);
     }
+    await openTab(page, 'Generated code');
+    await expect(page.locator('pre.source')).toBeVisible();
+    await shoot(page, '15-generated-code', size.name);
+    await page.locator('#source-heading').scrollIntoViewIfNeeded();
+    await shoot(page, '16-generated-source', size.name, false);
+    await page.locator('.languages label', { hasText: 'Python' }).click();
+    await page.locator('.panel:not([hidden])').screenshot({ path: join(directory ?? '', `${size.name}-17-python-panel.png`) });
     await openTab(page, 'Compare');
     await page.getByLabel('Cart amount (whole USD, 1 to 500)').fill('237');
     await page.getByLabel('Membership').selectOption('gold');

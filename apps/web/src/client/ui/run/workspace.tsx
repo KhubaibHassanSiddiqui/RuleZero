@@ -25,6 +25,7 @@ import { Compare } from './compare';
 import { Dialog } from './dialog';
 import { Elapsed } from './elapsed';
 import { Evidence } from './evidence';
+import { GeneratedCode } from './generated-code';
 import { Metrics } from './metrics';
 import { Models } from './models';
 import { Overview, type TabId } from './overview';
@@ -37,6 +38,7 @@ const TABS: readonly (readonly [TabId, string])[] = [
   ['evidence', 'Evidence'],
   ['models', 'Models'],
   ['verification', 'Verification'],
+  ['code', 'Generated code'],
   ['compare', 'Compare'],
 ];
 
@@ -445,6 +447,15 @@ function RunView({ runId }: Readonly<{ runId: string }>) {
               ))}
               {panel('verification', () => (
                 <Verification snapshot={snapshot} report={report} summary={summary} />
+              ))}
+              {panel('code', () => (
+                <GeneratedCode
+                  snapshot={snapshot}
+                  report={report}
+                  reportState={reportState.state}
+                  summary={summary}
+                  candidates={derived.candidates}
+                />
               ))}
               {panel('compare', () => (
                 <Compare snapshot={snapshot} report={report} onCompared={refresh} />
