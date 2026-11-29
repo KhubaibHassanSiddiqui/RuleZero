@@ -148,12 +148,16 @@ const Entry = memo(function Entry({
   }
   if (entry.kind === 'results') {
     const holdout = entry.results.every((result) => result.payload.observation.phase === 'HOLDOUT');
+    // The only training submissions that no agent asked for.
+    const repeats = entry.results.every((result) => result.payload.observation.phase === 'TRAIN');
     return (
       <li className="trace-entry tone-neutral">
         {time}
         <p className="trace-title">
           <Icon name="dot" />
-          <strong>{holdout ? 'Independent verification submissions' : 'Tool results'}</strong>
+          <strong>
+            {holdout ? 'Independent verification submissions' : repeats ? 'Repeat checks of earlier inputs' : 'Tool results'}
+          </strong>
         </p>
         <p className="muted">
           {entry.results.length} {entry.results.length === 1 ? 'submission' : 'submissions'}

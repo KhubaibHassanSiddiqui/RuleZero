@@ -56,6 +56,7 @@ Read CLAUDE.md and PROMPT.md. Only check tasks with actual evidence. G0–G5 in 
   - Evidence: `ci` run 46251737735 green on `7d646d9`, every step including `test:parity`; first run on `f09ccb6` failed on a fault in one new UI test, since fixed. GET-only hosted checks passed; the tab was not operated on the deployment (IMPLEMENTATION_STATUS.md "Phase 5B close-out").
 
 ## Phase 6 — release hardening (3h)
+Stage B (offline fixes) is done locally; see IMPLEMENTATION_STATUS.md "Phase 6, Stage B". No task below is checked: none has all of its evidence yet. At `7ff0e63` neither app's source tree holds a route named in P6.0; P6.0 stays unchecked until the deployment is checked and the owner confirms privately that the obsolete variables are deleted.
 - [ ] P6.0 **Blocking:** remove the Phase 0 diagnostic routes, their token gate and dependent tests; delete `SPIKE_TOKEN` from Vercel. No release while `apps/web/app/api/spike/` exists.
   - Includes the temporary Phase 3 owner pause exception, its `OWNER_RUN_*` variables and any paid entry point.
   - Phase 4: this code is removed from the working tree (owner decision D14), deployed; the hosted checks got 404 for the removed routes they probe.

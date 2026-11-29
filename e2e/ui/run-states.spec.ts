@@ -75,7 +75,7 @@ test('failed and limited reads are explained, cancel stays available, and the re
   app.inject(isRead, 'drop', 2);
   await expect(page.getByText('Reconnecting', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Cancel run' })).toBeEnabled();
-  await expect(metric(page, 'Training observations')).toHaveText('5');
+  await expect(metric(page, 'Training observations')).toHaveText('8');
   await expect(page.getByText('Reconnecting', { exact: true })).toHaveCount(0, { timeout: 30_000 });
 
   app.inject(isRead, { status: 429, body: refusal('RATE_LIMIT') }, 1);

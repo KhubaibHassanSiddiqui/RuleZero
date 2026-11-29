@@ -224,12 +224,12 @@ describe('reply sizes against the output caps (estimated at the measured density
 
   it('a batch of twelve does not fit the Experiment cap, which is why fewer are asked for', () => {
     expect(batchOf('experiment', 12)).toBeGreaterThan(MODEL_ROUTES.experiment.maxOutputTokens);
-    expect(REQUESTED_BATCH).toEqual({ experiment: 6, adversarial: 10 });
+    expect(REQUESTED_BATCH).toEqual({ experiment: 6, adversarial: 8 });
   });
 
   const reply = (candidate: unknown) => estimate(envelope('hypothesis', 'propose_models', { candidates: [candidate] }));
 
-  it('a candidate of six discounts and two surcharges fits', () => {
+  it('a candidate of six discounts and two surcharges fits, with what is now asked for', () => {
     const wide = widestModel(0);
     const candidate = {
       model: {
@@ -237,8 +237,8 @@ describe('reply sizes against the output caps (estimated at the measured density
         discountRules: wide.discountRules.slice(0, 6).map((rule) => ({ ...rule, when: rule.when.slice(0, 2) })),
         surchargeRules: wide.surchargeRules.slice(0, 2).map((rule) => ({ ...rule, when: rule.when.slice(2, 3) })),
       },
-      evidenceIds: Array.from({ length: 5 }, () => 'E70'),
-      limitations: ['l'.repeat(60)],
+      evidenceIds: Array.from({ length: 3 }, () => 'E70'),
+      limitations: ['l'.repeat(40)],
     };
     expect(reply(candidate)).toBeLessThanOrEqual(MODEL_ROUTES.hypothesis.maxOutputTokens);
   });
@@ -246,11 +246,13 @@ describe('reply sizes against the output caps (estimated at the measured density
   it('KNOWN LIMIT: the widest model the grammar allows does not fit the Hypothesis cap', () => {
     const candidate = {
       model: widestModel(0),
-      evidenceIds: Array.from({ length: 5 }, () => 'E70'),
-      limitations: ['l'.repeat(60)],
+      evidenceIds: Array.from({ length: 3 }, () => 'E70'),
+      limitations: ['l'.repeat(40)],
     };
     expect(reply(candidate)).toBeGreaterThan(MODEL_ROUTES.hypothesis.maxOutputTokens);
-    expect(systemPrompt('hypothesis')).toContain('Prefer ONE complete candidate');
+    expect(systemPrompt('hypothesis')).toContain('Send ONE complete candidate');
+    expect(systemPrompt('hypothesis')).toContain('Cite at most 3 evidence IDs');
+    expect(systemPrompt('hypothesis')).toContain('rule ids of one or two characters');
     expect(systemPrompt('hypothesis')).toContain('Use as few rules as the evidence needs');
   });
 });
@@ -299,7 +301,8 @@ describe('asking again after a cut-off reply', () => {
 
 describe('what a model is told', () => {
   it('gives no number that could act as a hint, only grammar and reply limits', () => {
-    const allowed = new Set([0, 1, 2, 4, 5, 8, 10, 60, 100, 10_000, 100_000]);
+    // 3 evidence IDs and 40 characters are reply limits, like the others.
+    const allowed = new Set([0, 1, 2, 3, 4, 8, 10, 40, 60, 100, 10_000, 100_000]);
     for (const role of ROLES) {
       const numbers = [...systemPrompt(role).matchAll(/\d+/g)].map((match) => Number(match[0]));
       expect(numbers.filter((value) => !allowed.has(value))).toEqual([]);

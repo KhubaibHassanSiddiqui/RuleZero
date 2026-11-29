@@ -26,8 +26,12 @@ const FILTERS: readonly (readonly [EvidenceFilter, string])[] = [
   ['counterexample', 'Counterexample'],
 ];
 
+/** The attempt kind comes with the export, so a repeat is marked once the run has finished. */
+const trainingText = (row: EvidenceRow): string =>
+  row.attempt === 'REPEAT' ? 'Training · repeat' : row.adversarial ? 'Training · adversarial' : 'Training';
+
 const phaseText = (row: EvidenceRow): string =>
-  row.phase === 'TRAIN' ? (row.adversarial ? 'Training · adversarial' : 'Training') : row.phase === 'HOLDOUT' ? 'Holdout' : 'Manual';
+  row.phase === 'TRAIN' ? trainingText(row) : row.phase === 'HOLDOUT' ? 'Holdout' : 'Manual';
 
 const yesNo = (value: boolean) => (value ? 'yes' : 'no');
 
@@ -287,6 +291,7 @@ export function Evidence({
   const open = rows.find((row) => row.id === openId) ?? null;
   const total = (phase: EvidenceRow['phase']) => rows.filter((row) => row.phase === phase).length;
   const adversarial = rows.filter((row) => row.adversarial).length;
+  const repeats = rows.filter((row) => row.phase === 'TRAIN' && row.attempt === 'REPEAT').length;
 
   return (
     <div className="stack">
@@ -304,6 +309,9 @@ export function Evidence({
       <p>
         Seen by agents: {total('TRAIN')} training records, {adversarial} of them adversarial probes. Never seen by
         agents: {total('HOLDOUT')} holdout and {total('MANUAL')} manual records.
+        {repeats > 0
+          ? ` ${repeats} of the training records are repeat checks of earlier inputs, which agents are not shown again.`
+          : ''}
       </p>
       <fieldset className="filters">
         <legend>Filter evidence</legend>

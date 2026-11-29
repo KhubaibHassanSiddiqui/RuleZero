@@ -116,8 +116,12 @@ export class ExperimentRunner {
   }
 
   /** Submits a known input again, as a separately recorded check for nondeterminism. */
-  repeat(request: { input: unknown; purpose: unknown }, signal: AbortSignal): Promise<BatchReport> {
-    return this.#process([request.input], request.purpose, signal, true);
+  repeat(
+    request: { input: unknown; purpose: unknown },
+    signal: AbortSignal,
+    onAttempt?: AttemptHook,
+  ): Promise<BatchReport> {
+    return this.#process([request.input], request.purpose, signal, true, onAttempt);
   }
 
   async #process(

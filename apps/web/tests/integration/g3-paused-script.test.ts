@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { parseWebEnv } from '../../src/server/config/env';
 import { checkHealth } from '../../src/server/infrastructure/health';
+import { readStorageState } from '../../src/server/infrastructure/redis/storage-state';
 import { createApiHarness } from '../fakes/api-harness';
 
 interface Script {
@@ -56,10 +57,13 @@ function deployment(options: { paused?: boolean; fault?: Fault } = {}) {
     if (fault instanceof Error) throw fault;
     if (fault) return fault;
     if (origin === TARGET) {
+      if (pathname === '/editor/handoff') return new Response('hand-off page', { status: 200 });
       return pathname === '/api/health' ? Response.json({ status: 'ok' }) : new Response(null, { status: 404 });
     }
     if (pathname === '/api/health') {
-      const { status, body } = await checkHealth(parseWebEnv(harness.env), () => Promise.resolve(true));
+      const { status, body } = await checkHealth(parseWebEnv(harness.env), (config) =>
+        readStorageState(harness.reader, config.CONTEST_NAMESPACE),
+      );
       return Response.json(body, { status });
     }
     const response = await harness.handle(new Request(url, init));

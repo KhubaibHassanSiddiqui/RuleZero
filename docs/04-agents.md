@@ -19,6 +19,8 @@ System prefix: You are a bounded RuleZero agent. Use only observable data and al
 - Hypothesis: return 1–3 candidates in RuleModelV1 (never arbitrary code), ordered by plausible simplicity, with evidence IDs and known unresolved behavior. Use candidate fitting helpers (discount estimate from repeated observations) as available. Revise on actual mismatches. Do not invent IDs, output values or verification results.
 - Adversarial: compare candidate predictions and seek counterexamples around numerical thresholds, membership × region × weekend interactions and suspected caps. Design tests that distinguish candidates rather than repeat known evidence. A result without mismatch means no counterexample found, not proof.
 
+**Requested reply sizes (Phase 6).** The prompts ask Experiment for 6 inputs and Adversarial for 8 (12 are still accepted), and Hypothesis for one candidate with short rule IDs, at most 3 evidence IDs and normally no limitation. Output caps, parsing and the repair policy are unchanged. No real model has been run with these prompts: earlier live evidence applies to older ones.
+
 ## Tool contracts
 | Tool | Inputs | Output / guard |
 |---|---|---|
@@ -38,6 +40,7 @@ The model does not supply raw selectors, URLs, headers or JavaScript. Tools are 
 create run; execute invocation atomically admits + reserves budget and lease
 DISCOVER: inspect UI -> model mapping -> validate -> configure browser
 COLLECT: Experiment agent selects initial batch -> execute -> record
+  then ordinary code resubmits up to 3 of its inputs (docs/05 selected repeats)
 for round = 1..3:
   INFER: Hypothesis agent returns up to 3 DSL candidates
   validate, dedupe, rank by training exact matches then complexity then stable hash

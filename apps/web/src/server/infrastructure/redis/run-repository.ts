@@ -45,6 +45,7 @@ import {
   CONTROL_SCRIPT,
   CREATE_SCRIPT,
   FINALIZE_EXECUTION_SCRIPT,
+  RATE_AVAILABLE_SCRIPT,
   RATE_SCRIPT,
   READ_SCRIPT,
   RECONCILE_SCRIPT,
@@ -259,6 +260,12 @@ export function createRunRepository(runner: ScriptRunner, options: RepositoryOpt
         rule.windowSeconds,
       ]);
       return oneOf(reply, ['OK', 'RATE_LIMIT']);
+    },
+
+    async rateAvailable(ownerHash, rule) {
+      assertOwner(ownerHash);
+      const [ownerKey] = rateKeys(ownerHash, rule);
+      return oneOf(await call(RATE_AVAILABLE_SCRIPT, [ownerKey], [rule.ownerLimit]), ['OK', 'RATE_LIMIT']);
     },
 
     async create(request) {

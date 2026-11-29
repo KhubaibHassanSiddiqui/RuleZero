@@ -32,7 +32,7 @@ test('a blind run is discovered, shown, compared and exported through the UI', a
   // Active: held at the first inference.
   await expect(page.locator('.rail li[data-state="active"]')).toContainText('Infer');
   await expect(metric(page, 'Model calls')).toHaveText('2');
-  await expect(metric(page, 'Training observations')).toHaveText('5');
+  await expect(metric(page, 'Training observations')).toHaveText('8');
   await expect(metric(page, 'Exact-match accuracy')).toHaveText('Not measured');
   await expect(metric(page, 'Cost')).toHaveText('Not published');
   await expect(page.getByText('/challenge/[redacted]')).toBeVisible();

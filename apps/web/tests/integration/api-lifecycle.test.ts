@@ -210,3 +210,29 @@ describe('create, execute, read, compare and export', () => {
     expect(await harness.redis.exists(`${harness.prefix}active`)).toBe(0);
   });
 });
+
+describe('selected repeats in a stored run', () => {
+  it('stores each repeat as its own attempt, and charges it to the run and the contest', async () => {
+    const { harness, client, id, executed } = await completed();
+    const exported = await client.export(id);
+    expectContract('run-export', exported.json);
+    const rows = exported.json['observations'] as {
+      attempt: string;
+      observation: { id: string; phase: string; actualCents: number; input: unknown };
+    }[];
+    const repeats = rows.filter((row) => row.attempt === 'REPEAT');
+    expect(repeats).toHaveLength(3);
+    for (const repeat of repeats) {
+      expect(repeat.observation.phase).toBe('TRAIN');
+      const earlier = rows.filter(
+        (row) => row.attempt === 'FIRST' && JSON.stringify(row.observation.input) === JSON.stringify(repeat.observation.input),
+      );
+      expect(earlier).toHaveLength(1);
+      expect(earlier[0]?.observation.id).not.toBe(repeat.observation.id);
+      expect(earlier[0]?.observation.actualCents).toBe(repeat.observation.actualCents);
+    }
+    expect(rows).toHaveLength(harness.target.submitted.length);
+    expect(executed.json['targetAttempts']).toBe(rows.length);
+    expect(await harness.budget('targets_total')).toBe(rows.length);
+  });
+});

@@ -33,6 +33,12 @@ export interface ExperimentTools {
     signal: AbortSignal,
     onAttempt?: AttemptHook,
   ): Promise<ToolResult<BatchReport>>;
+  /** Submits an observed input again. The orchestrator's own check: no agent can ask for it. */
+  repeatInput(
+    args: { input: ExperimentInput; purpose: string },
+    signal: AbortSignal,
+    onAttempt?: AttemptHook,
+  ): Promise<ToolResult<BatchReport>>;
   /** Scores and ranks candidates against this run's own training evidence. */
   evaluateCandidates(proposals: readonly CandidateProposal[]): ToolResult<Ranking>;
   trainingEvidence(): Observation[];
@@ -72,6 +78,11 @@ export function createExperimentTools(run: ExperimentRun, browser: BrowserPort):
     proposeBatch(args, signal, onAttempt) {
       if (!configured) return Promise.resolve(refuse('NOT_CONFIGURED'));
       return attempt(() => runner.runBatch(args, signal, onAttempt));
+    },
+
+    repeatInput(args, signal, onAttempt) {
+      if (!configured) return Promise.resolve(refuse('NOT_CONFIGURED'));
+      return attempt(() => runner.repeat(args, signal, onAttempt));
     },
 
     evaluateCandidates(proposals) {

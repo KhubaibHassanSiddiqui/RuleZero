@@ -35,12 +35,39 @@ export const DEFAULT_TIMEOUTS: BrowserTimeouts = {
 
 const POLL_MS = 25;
 
+/** A run is finalized after its browsers close, so waiting for that must always end. */
+export const CLOSE_TIMEOUT_MS = 5_000;
+/** After an abort has closed the browser, how long the operation in progress may take to notice. */
+export const ABORT_GRACE_MS = 2_000;
+
+/** False when `work` has not settled in time. It is then left to settle, or not, by itself. */
+async function settledWithin(work: Promise<unknown>, ms: number): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<boolean>((resolve) => {
+    timer = setTimeout(() => {
+      resolve(false);
+    }, ms);
+  });
+  // A rejection settles it too: closing an already-dead browser leaves nothing to clean up.
+  const done = work.then(
+    () => true,
+    () => true,
+  );
+  try {
+    return await Promise.race([done, late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export interface PlaywrightBrowserOptions {
   target: TargetRef;
   phase: ObservationPhase;
   timeouts?: Partial<BrowserTimeouts>;
   /** Launch is bounded by its own timeout. Replaced only in tests. */
   launch?: () => Promise<Browser>;
+  closeTimeoutMs?: number;
+  abortGraceMs?: number;
   now?: () => number;
   newId?: () => string;
 }
@@ -49,6 +76,8 @@ export interface BrowserDiagnostics extends NetworkCounters {
   launches: number;
   /** True while a browser process is connected. */
   browserOpen: boolean;
+  /** Browsers whose close did not finish in time. */
+  abandonedCloses: number;
   pagesOpened: number;
   pagesOpen: number;
 }
@@ -89,6 +118,9 @@ export class PlaywrightBrowser implements BrowserPort {
   readonly #phase: ObservationPhase;
   readonly #timeouts: BrowserTimeouts;
   readonly #launch: () => Promise<Browser>;
+  readonly #closeTimeoutMs: number;
+  readonly #abortGraceMs: number;
+  #abandonedCloses = 0;
   readonly #now: () => number;
   readonly #newId: () => string;
   readonly #counters = emptyCounters();
@@ -111,6 +143,8 @@ export class PlaywrightBrowser implements BrowserPort {
     this.#phase = options.phase;
     this.#timeouts = { ...DEFAULT_TIMEOUTS, ...options.timeouts };
     this.#launch = options.launch ?? launchBrowser;
+    this.#closeTimeoutMs = options.closeTimeoutMs ?? CLOSE_TIMEOUT_MS;
+    this.#abortGraceMs = options.abortGraceMs ?? ABORT_GRACE_MS;
     this.#now = options.now ?? Date.now;
     this.#newId = options.newId ?? randomUUID;
   }
@@ -119,6 +153,7 @@ export class PlaywrightBrowser implements BrowserPort {
     return {
       ...this.#counters,
       launches: this.#launches,
+      abandonedCloses: this.#abandonedCloses,
       browserOpen: [...this.#browsers].some((browser) => browser.isConnected()),
       pagesOpened: this.#pages.length,
       pagesOpen: this.#pages.filter((page) => !page.isClosed()).length,
@@ -191,8 +226,13 @@ export class PlaywrightBrowser implements BrowserPort {
   async #disposeBrowsers(): Promise<void> {
     this.#session = undefined;
     for (const browser of [...this.#browsers]) {
-      // Closing an already-dead browser can reject; there is nothing left to clean up then.
-      await browser.close().catch(() => undefined);
+      // Playwright gives no process handle for a launched browser, so one that does not close can
+      // only be left behind: it is never searched for or killed by name. It ends with the instance.
+      if (!(await settledWithin(browser.close(), this.#closeTimeoutMs))) {
+        this.#abandonedCloses += 1;
+        // A fixed line: no address and no error text.
+        console.warn(JSON.stringify({ event: 'browser_close_timeout' }));
+      }
       this.#browsers.delete(browser);
     }
   }
@@ -206,11 +246,24 @@ export class PlaywrightBrowser implements BrowserPort {
     if (this.#closing) throw new BrowserFailure('BROWSER_CLOSED', stage);
     if (this.#busy) throw new BrowserFailure('NOT_CONFIGURED', 'concurrent-use');
     this.#busy = true;
-    const closeOnAbort = () => void this.close();
+    let graceTimer: ReturnType<typeof setTimeout> | undefined;
+    let giveUp: (reason: BrowserFailure) => void = () => undefined;
+    // Closing normally makes the operation fail by itself. A hung browser may never answer it.
+    const abandoned = new Promise<never>((_resolve, reject) => {
+      giveUp = reject;
+    });
+    const closeOnAbort = () => {
+      void this.close().then(() => {
+        graceTimer = setTimeout(() => {
+          giveUp(new BrowserFailure(abortCode(signal), stage));
+        }, this.#abortGraceMs);
+      });
+    };
     signal.addEventListener('abort', closeOnAbort, { once: true });
     try {
-      return await work();
+      return await Promise.race([work(), abandoned]);
     } finally {
+      clearTimeout(graceTimer);
       signal.removeEventListener('abort', closeOnAbort);
       if (isAborted(signal)) await this.close();
       this.#busy = false;

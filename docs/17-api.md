@@ -34,7 +34,7 @@ specification.
 | Route | Body or query | Success |
 |---|---|---|
 | `POST /api/session` | `{}` | `200 {"ready":true}`, sets or renews the cookie (24 h, same owner while still valid) |
-| `GET /api/health` | | `200 {"status":"ok","paused":true}` or `503` |
+| `GET /api/health` | | `200 {"status":"ok","paused":true}` or `503`. `paused` is true for `RUNS_PAUSED` or the shared storage pause flag. One instance reuses a reading for 5 s |
 | `POST /api/challenges` | `{}` | `201 {challengeUrl, expiresAt}`: LegacyMart generates hidden random settings |
 | `POST /api/runs` | `{targetUrl, mode:"ui"}` + `Idempotency-Key: <uuid>` | `202 {runId, status:"QUEUED"}` |
 | `POST /api/runs/{id}/execute` | `{}` | held open; `200` final snapshot. `202 {status}` if already active; `200` snapshot if already over |
@@ -79,7 +79,7 @@ A run that was cancelled always ends `CANCELLED` if the cancel was accepted befo
 |---|---|
 | stage and round | snapshot, `stage_changed` |
 | agent decisions and model aliases | `agent_decision` |
-| tool activity | `experiment_result`, linked to a decision by `correlationId` (null for holdout) |
+| tool activity | `experiment_result`, linked to a decision by `correlationId` (null for holdout, and for the repeat checks, which are `TRAIN` observations no agent asked for) |
 | candidates and scores | `candidate_scored` (a new candidate ID after counterexamples is a revision) |
 | counterexamples | `counterexample` |
 | usage | snapshot `usage`, `usage_updated` |
@@ -88,7 +88,11 @@ A run that was cancelled always ends `CANCELLED` if the cancel was accepted befo
 
 ### Limits (documented values; the export states the effective ones)
 12 model calls including repairs · 40,000 reported tokens · 100 target attempts, at most 70 outside holdout and 30 holdout · 12 inputs per batch · 3 rounds · 180 s · 1 execution at a time · 5 manual comparisons per run · 1 queued or active run per session.
-Requests, per session / everyone: create 2 / 20 per hour; new challenge 5 per 10 min and 30 per hour / 30 per 10 min and per hour; execute 6 / 30, reads 90 / 240, cancel 10 / 60, compare 10 / 30 per minute.
+Requests, per session / everyone: create 2 / 100 per hour; new challenge 5 per 10 min and 30 per hour / 150 per 10 min and per hour; execute 6 / 300, reads 90 / 3,000, cancel 10 / 300, compare 10 / 150 per minute. The shared limits do not protect money (the ledger does): they are set above what one session may send.
+
+Per network address, on the hosted deployment only: 10 new challenges and 10 creates per hour, and 6 admitted runs per day (windows are fixed; the day starts at midnight UTC). A refused or busy execute does not count as a run. The address is the one Vercel reports, an IPv6 address counts as its /64, and only a keyed hash is stored, with an expiry. People behind one shared address share these limits. All are answered `429 RATE_LIMIT`.
+
+After the first batch up to 3 earlier inputs (first, middle and last of those observed) are submitted again, never more than half of the remaining training attempts. They count as target attempts and as valid training observations, are exported with attempt `REPEAT`, and are scored once per distinct input. A different price ends the run as `TARGET_NONDETERMINISTIC`. Equal prices do not show that a target is deterministic.
 
 ### Retention
 A run that was never executed lasts 15 minutes (so does its idempotency key). From execution, run data lasts until 24 hours after creation, and at least 1 hour after execution starts. Challenge links expire after 24 hours; stored evidence stays readable, and compare then reports the target unavailable.

@@ -188,7 +188,7 @@ export async function runPausedChecks({ webOrigin, targetOrigin, fetch: fetchImp
     );
     current = 'H5 popup page';
     const handoff = await target('GET', '/editor/handoff');
-    check('H5 the popup page is absent while its variable is unset', handoff.status === 404, [handoff]);
+    check('H5 the popup page exists, so LegacyMart names a RuleZero origin', handoff.status === 200, [handoff]);
     const hidesToken = (reply) => !reply.text.includes(token);
 
     current = 'H6 refused creates';

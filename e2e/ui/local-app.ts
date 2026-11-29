@@ -10,6 +10,7 @@ import { join, resolve } from 'node:path';
 import { parseWebEnv } from '../../apps/web/src/server/config/env';
 import { PlaywrightBrowser } from '../../apps/web/src/server/infrastructure/browser/playwright-browser';
 import { checkHealth } from '../../apps/web/src/server/infrastructure/health';
+import { readStorageState } from '../../apps/web/src/server/infrastructure/redis/storage-state';
 import { createApiHarness, type ApiHarness, type ApiHarnessOptions } from '../../apps/web/tests/fakes/api-harness';
 import { listen, shut, startBuiltTarget } from '../../apps/web/tests/fakes/built-target';
 
@@ -140,7 +141,10 @@ export async function startLocalApp() {
     if (planned?.fault === 'detach') breakOff(outgoing);
     let response: Response;
     if (seen.method === 'GET' && seen.path === '/api/health') {
-      const health = await checkHealth(parseWebEnv(harness.env), () => Promise.resolve(true));
+      // Read afresh each time: the application's short cache is covered by unit tests.
+      const health = await checkHealth(parseWebEnv(harness.env), (config) =>
+        readStorageState({ ...harness.reader }, config.CONTEST_NAMESPACE),
+      );
       response = Response.json(health.body, { status: health.status, headers: { 'cache-control': 'no-store' } });
     } else {
       response = await harness.handle(

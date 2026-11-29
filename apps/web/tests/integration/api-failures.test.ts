@@ -180,7 +180,7 @@ describe('durable writes', () => {
   it.each([
     ['the first append', 'append', 1, 0, 0],
     ['an append during collection', 'append', 5, 2, 1],
-    ['a reservation', 'reserve', 3, 2, 5],
+    ['a reservation', 'reserve', 3, 2, 8],
     ['a target charge', 'charge', 3, 2, 2],
     ['a settlement', 'settle', 2, 2, 0],
   ] as const)('stops all paid work after %s fails', async (_label, operation, from, calls, submissions) => {

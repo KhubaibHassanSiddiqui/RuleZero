@@ -112,6 +112,12 @@ export function createApiHarness(options: ApiHarnessOptions = {}) {
     env,
     redis,
     runner,
+    /** The single read commands of the health check, on the same emulation. */
+    reader: {
+      get: (key: string) => redis.get(key),
+      hget: (key: string, field: string) => redis.hget(key, field),
+      exists: async (key: string) => (await redis.exists(key)) > 0,
+    },
     dependencies,
     target,
     requests,

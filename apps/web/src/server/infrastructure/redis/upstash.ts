@@ -21,15 +21,5 @@ export function createUpstash(env: StorageEnv) {
     hget: (key, field) => redis.hget(key, field),
     exists: async (key) => (await redis.exists(key)) > 0,
   };
-  return {
-    runner,
-    reader,
-    async ping(): Promise<boolean> {
-      try {
-        return (await redis.ping()) === 'PONG';
-      } catch {
-        return false;
-      }
-    },
-  };
+  return { runner, reader };
 }

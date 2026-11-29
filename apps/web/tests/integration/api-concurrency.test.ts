@@ -128,7 +128,7 @@ describe('execution', () => {
     await until(() => harness.requests.some((request) => request.role === 'adversarial'));
     const during = await client.snapshot(id);
     expect(during.json).toMatchObject({ status: 'CHALLENGING', round: 1, candidateCount: 1, modelHash: null });
-    expect(during.json['validTrainingObservations']).toBe(5);
+    expect(during.json['validTrainingObservations']).toBe(8);
     expect((await client.events(id)).json['nextAfter']).toBe(during.json['latestSeq']);
     expect((await client.export(id)).status).toBe(409);
     release();
@@ -174,7 +174,7 @@ describe('cancellation', () => {
       status: 'CANCELLED',
       cancelRequested: true,
       errorCode: 'CANCELLED',
-      validTrainingObservations: 5,
+      validTrainingObservations: 8,
       // The interrupted call's tokens are unknown, never zero.
       usage: { calls: 3, totalTokens: null },
     });
@@ -185,7 +185,7 @@ describe('cancellation', () => {
     // Evidence stays readable and exportable.
     const exported = await client.export(id);
     expect(exported.status).toBe(200);
-    expect((exported.json['observations'] as unknown[]).length).toBe(5);
+    expect((exported.json['observations'] as unknown[]).length).toBe(8);
   });
 
   it('aborts a submission in progress and makes no further one', async () => {

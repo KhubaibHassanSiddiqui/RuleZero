@@ -7,7 +7,8 @@ import formats from 'ajv-formats';
 import OpenAI from 'openai';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { DEFAULT_RUN_LIMITS, type RunReport } from '../../src/server/application/orchestrator';
+import { DEFAULT_RUN_LIMITS, selectRepeats, type RunReport } from '../../src/server/application/orchestrator';
+import type { SuccessfulObservation } from '../../src/server/domain/experiment/observation';
 import { inputFingerprint } from '../../src/server/domain/pricing/experiment-input';
 import {
   batch,
@@ -129,7 +130,7 @@ describe('a complete run', () => {
     expect(report.challenges).toMatchObject([{ outcome: 'INCONCLUSIVE', freshProbes: 0 }]);
     expect(report).toMatchObject({ status: 'PARTIAL', errorCode: 'CHALLENGE_NOT_COMPLETED' });
     expect(report.frozen).toMatchObject({ challenged: false });
-    expect(target.submitted.filter((entry) => entry.phase === 'TRAIN')).toHaveLength(3);
+    expect(target.submitted.filter((entry) => entry.phase === 'TRAIN')).toHaveLength(6);
   });
 
   it('stops after three rounds when the model never fits, and reports it as low match', async () => {
@@ -211,7 +212,7 @@ describe('model decisions are validated before anything happens', () => {
       ['hypothesis', false],
     ]);
     expect(report).toMatchObject({ status: 'PARTIAL', errorCode: 'NOT_JSON', frozen: null });
-    expect(report.attempts.training).toBe(3);
+    expect(report.attempts.training).toBe(6);
   });
 
   it('does not repair the optional experiment when that would take what a revision needs', async () => {
@@ -263,14 +264,14 @@ describe('model decisions are validated before anything happens', () => {
     expect(JSON.stringify([report, requests])).not.toContain('SECRET-REPLY-TEXT');
   });
 
-  it('asks the challenger for ten inputs, and still accepts the contract limit of twelve', async () => {
+  it('asks the challenger for eight inputs, and still accepts the contract limit of twelve', async () => {
     const twelve = Array.from({ length: 12 }, (_, i) => order(401 + i));
     const { report, requests } = await execute({
       experiment: wide,
       hypothesis: correct,
       adversarial: () => batch('adversarial', twelve),
     });
-    expect(requests.find((request) => request.role === 'adversarial')?.text).toContain('batch_max=10\n');
+    expect(requests.find((request) => request.role === 'adversarial')?.text).toContain('batch_max=8\n');
     expect(report.challenges).toMatchObject([{ freshProbes: 12 }]);
   });
 
@@ -294,7 +295,7 @@ describe('model decisions are validated before anything happens', () => {
       ['hypothesis', 'NOT_JSON', false],
       ['hypothesis', 'NOT_JSON', true],
     ]);
-    expect(report.attempts.training).toBe(4);
+    expect(report.attempts.training).toBe(7);
     // A complete object after other text is still refused: nothing is extracted from a reply (docs/04).
     expect(report.dispatches[3]?.rejectedReply).toEqual({
       chars: prose().length,
@@ -393,7 +394,7 @@ describe('model decisions are validated before anything happens', () => {
     expect(report).toMatchObject({ status: 'PARTIAL', errorCode: code, frozen: null, verification: null });
     expect(report.dispatches.filter((entry) => entry.rejection === code)).toHaveLength(2);
     expect(holdout(target)).toEqual([]);
-    expect(report.attempts.training).toBe(5);
+    expect(report.attempts.training).toBe(8);
   });
 
   it('treats instructions in interface text as data', async () => {
@@ -573,7 +574,7 @@ describe('failures and limits', () => {
       {},
       {
         target: tableTarget({
-          answer: (input, phase, call) => (phase === 'TRAIN' && call >= 7 ? 'TARGET_UNSUPPORTED' : targetCents(input)),
+          answer: (input, phase, call) => (phase === 'TRAIN' && call >= 10 ? 'TARGET_UNSUPPORTED' : targetCents(input)),
         }),
       },
     );
@@ -659,5 +660,76 @@ describe('independent holdout', () => {
     expect(report).toMatchObject({ status: 'PARTIAL', errorCode: 'TARGET_UNSUPPORTED' });
     expect(report.verification).toMatchObject({ summary: { attempted: 0, accuracy: null }, missing: 30 });
     expect(holdout(target)).toEqual([]);
+  });
+});
+
+describe('selected repeats', () => {
+  const key = (entry: { input: Parameters<typeof inputFingerprint>[0] }) => inputFingerprint(entry.input);
+  const trained = (target: TableTarget) => target.submitted.filter((entry) => entry.phase === 'TRAIN').map(key);
+
+  it('submits three earlier inputs again for real, once, and shows no agent a duplicate row', async () => {
+    const { report, target, requests } = await execute();
+    expect(report.status).toBe('COMPLETE');
+    const sent = trained(target);
+    expect(sent.length - new Set(sent).size).toBe(3);
+    expect(report.attempts.training).toBe(sent.length);
+    // Directly after the first batch of five, and each equal to one of it.
+    expect(sent.slice(5, 8)).toEqual([sent[0], sent[2], sent[4]]);
+    for (const request of requests) {
+      const rows = request.text.split('\n').filter((line) => /^E\d+,\d+,/.test(line));
+      const inputs = rows.map((line) => line.split(',').slice(1, 5).join(','));
+      expect(new Set(inputs).size).toBe(inputs.length);
+    }
+    const heldOut = new Set(holdout(target).map(key));
+    expect(heldOut.size).toBe(30);
+    expect(sent.some((input) => heldOut.has(input))).toBe(false);
+  });
+
+  it('stops before any model is proposed when a repeated input gets another price', async () => {
+    const seen = new Set<string>();
+    const { report, target } = await execute(
+      {},
+      {
+        target: tableTarget({
+          answer: (input) => {
+            const again = seen.has(inputFingerprint(input));
+            seen.add(inputFingerprint(input));
+            return targetCents(input) + (again ? 1 : 0);
+          },
+        }),
+      },
+    );
+    expect(report).toMatchObject({
+      status: 'PARTIAL',
+      errorCode: 'TARGET_NONDETERMINISTIC',
+      frozen: null,
+      verification: null,
+    });
+    expect(roles(report)).toEqual(['discovery', 'experiment']);
+    expect(holdout(target)).toEqual([]);
+    // Both prices stay as evidence: nothing is overwritten.
+    const observed = report.events.flatMap((e) => (e.type === 'experiment_result' ? [e.payload.observation] : []));
+    expect(observed).toHaveLength(6);
+    expect(observed[5]?.input).toEqual(observed[0]?.input);
+    expect(observed[5]?.actualCents).toBe((observed[0]?.actualCents ?? 0) + 1);
+  });
+
+  it('repeats fewer inputs, never more than half of what is left, and keeps the holdout reserve', async () => {
+    // 30 attempts for holdout leave 8 for training: 5 first, then 1 of the 3 that remain.
+    const { report, target } = await execute({}, { overrides: { limits: { maxTargetAttempts: 38 } } });
+    const sent = trained(target);
+    expect(sent.length - new Set(sent).size).toBe(1);
+    expect(sent.length).toBeLessThanOrEqual(8);
+    expect(holdout(target)).toHaveLength(30);
+    expect(report.attempts.total).toBeLessThanOrEqual(38);
+  });
+
+  it('picks the first, middle and last distinct input', () => {
+    const rows = [1, 2, 3, 4, 5].map((dollars) => ({ input: order(dollars) }) as SuccessfulObservation);
+    expect(selectRepeats(rows, 3)).toEqual([order(1), order(3), order(5)]);
+    expect(selectRepeats(rows.slice(0, 2), 3)).toEqual([order(1), order(2)]);
+    expect(selectRepeats(rows, 1)).toEqual([order(1)]);
+    expect(selectRepeats(rows, 0)).toEqual([]);
+    expect(selectRepeats([], 3)).toEqual([]);
   });
 });

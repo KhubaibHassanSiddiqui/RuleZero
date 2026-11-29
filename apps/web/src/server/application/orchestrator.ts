@@ -14,7 +14,7 @@ import { abortCode } from '../domain/experiment/failures';
 import { isSuccessful, type ObservationPhase, type SuccessfulObservation } from '../domain/experiment/observation';
 import type { UiSnapshot, WorkflowMapping } from '../domain/experiment/ui';
 import { predictCents } from '../domain/pricing/evaluate';
-import type { ExperimentInput } from '../domain/pricing/experiment-input';
+import { inputFingerprint, type ExperimentInput } from '../domain/pricing/experiment-input';
 import type { ValidRuleModel } from '../domain/pricing/rule-model';
 import type { CandidateProposal, RankedCandidate, Ranking } from '../domain/pricing/scoring';
 import type { RunEvent, TerminalStatus } from '../domain/run/events';
@@ -39,6 +39,18 @@ export interface RunLimits {
   readonly durationMs: number;
   /** Time kept back from inference so that verification can still run. */
   readonly verificationReserveMs: number;
+}
+
+/** docs/05: how many earlier training inputs are submitted again to look for nondeterminism. */
+export const SELECTED_REPEATS = 3;
+
+/** The first, middle and last of the distinct observed inputs: fixed, so that a run can be replayed. */
+export function selectRepeats(rows: readonly SuccessfulObservation[], limit: number): ExperimentInput[] {
+  const count = Math.max(0, Math.min(limit, rows.length));
+  const step = count > 1 ? (rows.length - 1) / (count - 1) : 0;
+  return Array.from({ length: count }, (_, index) => rows[Math.round(index * step)]).flatMap((row) =>
+    row ? [row.input] : [],
+  );
 }
 
 const TARGET_REFUSALS: ReadonlySet<string> = new Set(['TARGET_BLOCKED', 'TARGET_RATE_LIMITED']);
@@ -243,7 +255,16 @@ export async function runInference(dependencies: OrchestratorDependencies): Prom
     return null;
   };
 
-  const successes = (): SuccessfulObservation[] => run.evidence.observations('TRAIN').filter(isSuccessful);
+  /** One row for each distinct input: a repeated one adds no evidence about the rules. */
+  const successes = (): SuccessfulObservation[] => {
+    const first = new Map<string, SuccessfulObservation>();
+    for (const row of run.evidence.observations('TRAIN').filter(isSuccessful)) {
+      const key = inputFingerprint(row.input);
+      if (!first.has(key)) first.set(key, row);
+    }
+    return [...first.values()];
+  };
+  const failures = (): number => run.evidence.observations('TRAIN').filter((row) => !isSuccessful(row)).length;
 
   const recordAttempt =
     (correlationId: string | null) =>
@@ -267,7 +288,7 @@ export async function runInference(dependencies: OrchestratorDependencies): Prom
         ),
       },
       evidence: successes(),
-      failedAttempts: run.evidence.observations('TRAIN').length - successes().length,
+      failedAttempts: failures(),
       candidates: ranked,
       counterexamples: ranked[0]?.score.mismatches ?? [],
       alias,
@@ -467,6 +488,29 @@ export async function runInference(dependencies: OrchestratorDependencies): Prom
     return mismatches > 0 || (ranked[0]?.score.mismatches.length ?? 0) > 0;
   }
 
+  /**
+   * A few real second submissions of inputs already observed, compared exactly. They are counted,
+   * stored and kept like any other attempt. A different price ends the run; matching prices do not
+   * show that the target is deterministic. Returns why inference must stop, or null.
+   */
+  async function checkDeterminism(tools: ExperimentTools): Promise<string | null> {
+    // Never more than half of what is left: the agents' own experiments come first.
+    const room = Math.floor(run.budget.remaining('TRAIN') / 2);
+    for (const input of selectRepeats(successes(), Math.min(SELECTED_REPEATS, room))) {
+      const blocked = interrupted();
+      if (blocked !== null) return blocked;
+      const result = await tools.repeatInput(
+        { input, purpose: 'determinism repeat' },
+        inferenceSignal,
+        recordAttempt(null),
+      );
+      if (!result.ok) return result.error.code;
+      const report = result.value;
+      if (report.status === 'STOPPED') return report.stopReason;
+    }
+    return interrupted();
+  }
+
   /** Discover, collect, then infer and challenge. A returned code ends the run before any model. */
   async function infer(tools: ExperimentTools): Promise<string | null> {
     stage('DISCOVERING');
@@ -499,6 +543,7 @@ export async function runInference(dependencies: OrchestratorDependencies): Prom
     if (!first.ok) return first.code;
     if (successes().length === 0) return first.report.stopReason ?? 'INSUFFICIENT_EVIDENCE';
     if (first.report.stopReason !== null) inferenceStop = first.report.stopReason;
+    else inferenceStop = await checkDeterminism(tools);
 
     while (rounds < limits.maxRounds && inferenceStop === null) {
       blocked = interrupted();

@@ -60,7 +60,7 @@ const CONTEXT_TEXT: Readonly<Partial<Record<ErrorContext, Readonly<Record<string
     ],
     RATE_LIMIT: [
       'Run creation limit reached',
-      'New runs are limited per session and for everyone each hour. Wait before trying again.',
+      'New runs are limited each hour per session, per network and for everyone. Wait before trying again.',
       'retry',
     ],
     INVALID_INPUT: [
@@ -81,7 +81,11 @@ const CONTEXT_TEXT: Readonly<Partial<Record<ErrorContext, Readonly<Record<string
       'The service is not starting runs at the moment, for example while paused. This run is still queued.',
       'retry',
     ],
-    RATE_LIMIT: ['Too many execute requests', 'This run is still queued. Wait before trying again.', 'retry'],
+    RATE_LIMIT: [
+      'Execute limit reached',
+      'Too many execute requests, or this network has started as many runs as it may today. This run is still queued.',
+      'retry',
+    ],
   },
   compare: {
     BUSY: ['Browser busy', 'The one comparison browser is in use. Try again shortly.', 'retry'],

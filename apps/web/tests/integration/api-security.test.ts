@@ -1,6 +1,7 @@
 // Sessions, origin and input checks, ownership of every run route, and abuse limits.
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
+import { RATE_RULES } from '../../src/server/infrastructure/http/api';
 import {
   cookieName,
   openSession,
@@ -213,11 +214,23 @@ describe('abuse limits', () => {
     expect(third.status).toBe(429);
     expect(errorOf(third.json)).toMatchObject({ code: 'RATE_LIMIT' });
     let created = 2;
-    for (let index = 0; index < 25; index += 1) {
+    for (let index = 0; index < 105; index += 1) {
       const fresh = await signedIn(harness);
       if ((await fresh.create()).status === 202) created += 1;
     }
-    expect(created).toBe(20);
+    expect(created).toBe(100);
+  }, 60_000);
+
+  it('keeps every shared limit above what one session may send', () => {
+    expect(Object.values(RATE_RULES).map((rule) => [rule.route, rule.ownerLimit, rule.globalLimit])).toEqual([
+      ['create', 2, 100],
+      ['execute', 6, 300],
+      ['read', 90, 3_000],
+      ['cancel', 10, 300],
+      ['compare', 10, 150],
+      ['challenge', 5, 150],
+      ['challenge-hour', 30, 150],
+    ]);
   });
 
   it('limits polling, cancelling and executing', async () => {
